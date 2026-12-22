@@ -100,6 +100,19 @@ class Ui {
   std::vector<std::string> alerts_;
   void Map();
   void SettingsPage();
+  void FingerTracking();
+  void FingerCommand(const char* action, int step = -1);
+  struct HandView {
+    std::string serial;
+    uint64_t sequence = 0;
+    double received = 0;
+    viewer::FingerState::Joints from{}, to{};
+  } hands_[2];
+  bool fingerPage_ = false;
+  std::string fingerSerial_, fingerAction_;
+  uint64_t fingerGeneration_ = 0, fingerPending_ = 0, fingerHeartbeat_ = 0;
+  int fingerStep_ = -1;
+  double fingerCue_ = 0, fingerSent_ = 0, fingerAlive_ = 0;
   void Debug();
   void About();
   void StatusBar();
