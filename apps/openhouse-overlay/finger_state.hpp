@@ -119,6 +119,7 @@ struct FingerGuide {
   int step = -1;
   double cue = 0;
   bool previewRequested = false, closing = false;
+  std::optional<double> rejectedSave{};
 
   void Restart() { *this = {.closing = closing}; }
 
@@ -129,7 +130,9 @@ struct FingerGuide {
     return cancel && !pending;
   }
 
-  void Follow(const FingerState& state, double now) {
+  void Follow(const FingerState& state, double now, double stateTime) {
+    // Only a newer active status proves the rejected save left this draft open.
+    if (rejectedSave && stateTime > *rejectedSave) rejectedSave.reset();
     if (state.step != step) {
       step = state.step;
       cue = step < 11 ? now + (step == 0 ? 5 : 2) : 0;
@@ -137,7 +140,8 @@ struct FingerGuide {
     if (state.preview || state.previewPending) previewRequested = false;
   }
   bool CaptureDue(double now, bool pending) const { return cue && now >= cue && !pending; }
-  bool KeepAfterRejection(std::string_view action, double now) {
+  bool KeepAfterRejection(std::string_view action, double now, double hostTime) {
+    if (action == "save") rejectedSave = hostTime;
     if (action == "capture") cue = now + 2;
     if (action == "preview") previewRequested = false;
     return action == "capture" || action == "retry" || action == "preview" || action == "save";
