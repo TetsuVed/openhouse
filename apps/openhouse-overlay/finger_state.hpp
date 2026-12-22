@@ -11,7 +11,7 @@ struct FingerState {
   using Joints = std::array<std::array<float, 3>, 25>;
   uint64_t generation = 0, sequence = 0, epoch = 0;
   std::optional<bool> left;
-  bool attached = false, previewPending = false;
+  bool attached = false, identityUnconfirmed = false, previewPending = false;
   bool busy = false, saved = false, fileError = false, measuring = false, preview = false, haveRaw = false;
   int step = -1, failed = -1, neighbours = 0, count = 0;
   double age = 0, elapsed = 0;
@@ -29,6 +29,10 @@ struct FingerState {
   }
 
   bool Left(std::string_view role) const { return left.value_or(role == "left_hand"); }
+
+  bool OwnsDraft(std::string_view serial, std::string_view local, uint64_t expected) const {
+    return !local.empty() && serial == local && generation == expected && step >= 0;
+  }
 
   bool Ended(uint64_t expected, double stateAge, bool pending) const {
     // A start or retry reply can precede the first status for its new generation.
@@ -61,6 +65,8 @@ struct FingerState {
       }
       if (j.contains("left")) f.left = j.at("left").get<bool>();
       f.attached = j.value("attached", true);
+      f.identityUnconfirmed = j.value("identityUnconfirmed", false);
+      if (f.identityUnconfirmed && (f.attached || j.contains("frame"))) return {};
       j.at("saved").get_to(f.saved);
       j.at("fileError").get_to(f.fileError);
       j.at("busy").get_to(f.busy);

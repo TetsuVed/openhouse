@@ -2726,21 +2726,25 @@ void Ui::FingerTracking() {
       auto& hand = hands_[side];
       const Device* selected = nullptr;
       int choices = 0;
+      bool unconfirmed = false;
       for (const auto& d : state.devices) {
-        if (!d.fingers || !d.fingers->attached || !d.connected || !d.enabled || d.fingers->Left(d.hand) != (side == 0)) continue;
+        if (!d.fingers || !d.connected || !d.enabled || d.fingers->Left(d.hand) != (side == 0)) continue;
+        if (d.fingers->identityUnconfirmed) unconfirmed = true;
+        if (!d.fingers->attached) continue;
         ++choices;
         if (!selected || d.serial == hand.serial || d.serial == fingerSerial_) selected = &d;
       }
       ImGui::TextUnformatted(side ? TR("Right hand") : TR("Left hand"));
+      if (unconfirmed) ImGui::TextWrapped("%s", TR("Controller identity unconfirmed. If this persists, reconnect the controller."));
       if (!selected) {
         hand = {};
-        ImGui::TextDisabled("%s", TR("Disconnected"));
+        if (!unconfirmed) ImGui::TextDisabled("%s", TR("Disconnected"));
         ImGui::PopID();
         continue;
       }
       const auto& d = *selected;
       const auto& f = *d.fingers;
-      ImGui::SameLine();
+      if (!unconfirmed) ImGui::SameLine();
       if (hand.serial != d.serial) {
         hand = {};
         hand.serial = d.serial;
@@ -2762,12 +2766,11 @@ void Ui::FingerTracking() {
       hand.generation = f.generation;
       hand.epoch = f.epoch;
       hand.preview = f.preview;
-      if (d.serial == fingerSerial_) {
+      if (d.serial == fingerSerial_)
         ended = f.Ended(fingerGeneration_, age, fingerPending_ != 0);
-        if (f.generation == fingerGeneration_ && f.step >= 0) {
-          active = &f;
-          stale = old || (!f.sequence && !f.previewPending);
-        }
+      if (f.OwnsDraft(d.serial, fingerSerial_, fingerGeneration_)) {
+        active = &f;
+        stale = old || (!f.sequence && !f.previewPending);
       }
       if (f.sequence) {
         if (hand.serial != d.serial) hand.sequence = 0;
@@ -2781,9 +2784,10 @@ void Ui::FingerTracking() {
                  side == 0, old, active == &f && f.step >= 3 && f.step < 11 ? (f.step-3)/2 : -1);
       } else ImGui::TextDisabled("%s", TR("Skeleton unavailable"));
       if (old) ImGui::TextColored(kWarn, "%s", TR("Stale preview"));
-      ImGui::TextUnformatted(f.saved ? TR("Calibrated") : TR("Not calibrated"));
+      if (f.preview && active != &f) ImGui::TextWrapped("%s", TR("A temporary calibration is active in games."));
+      else ImGui::TextUnformatted(f.saved ? TR("Calibrated") : TR("Not calibrated"));
       if (f.fileError) ImGui::TextWrapped("%s", TR("Check index_fingers.json and restart the driver."));
-      if (fingerSerial_.empty() && !f.fileError) {
+      if (fingerSerial_.empty() && !f.fileError && !f.preview) {
         ImGui::BeginDisabled(f.busy || old || !enabled || !f.sequence);
         if (BigButton(f.saved ? TR("Recalibrate") : TR("Calibrate"))) {
           fingerSerial_ = d.serial;

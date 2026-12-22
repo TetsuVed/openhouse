@@ -10,6 +10,8 @@
 // sequence, age (seconds), mode, curl[4], splay[4] (radians) and joints[25][3] (bones 1..25,
 // metres from wrist, free-hand range). fingerCalibration commands echo serial and generation.
 // fingers.left is the registered skeleton side, independent of the current device hand hint.
+// fingers.identityUnconfirmed (optional, default false) means a live receiver has not verified
+// the serial. In that case attached is false and no frame or calibration controls are available.
 // start and reset must also echo fingers.epoch (unsigned attachment identity). During setup
 // raw is absent without a genuine A1 in the last 250 ms. Preview expires after 500 ms without
 // a successful captured free-hand frame, even with keepAlive.

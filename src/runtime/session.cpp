@@ -671,7 +671,7 @@ class SessionImpl final : public Session, public InputSinkBase,
   static FingerConnection Connection(const Device& d, bool live) {
     if (!d.input || d.info.role != DeviceRole::Controller || d.info.controllerType != ControllerType::Index) return {};
     const bool attached = live && d.identityConfirmed;
-    return {d.fingerEpoch, attached, attached && d.haveFingers};
+    return {d.fingerEpoch, attached, attached && d.haveFingers, live && !d.identityConfirmed};
   }
   void ClearSelection() {
     fingerSerial_.clear();

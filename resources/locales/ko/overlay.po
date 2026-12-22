@@ -1765,6 +1765,10 @@ msgstr "손 미리 보기를 사용하려면 드라이버를 업데이트하세�
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "맨손 동작입니다. 손가락 벌림은 컨트롤러 센서로 추정합니다."
 
+#: apps/openhouse-overlay/ui.cpp:2738
+msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
+msgstr "컨트롤러를 식별할 수 없습니다. 이 상태가 계속되면 컨트롤러를 다시 연결하세요."
+
 #: apps/openhouse-overlay/ui.cpp:2727
 msgid "Disconnected"
 msgstr "연결 끊김"
@@ -1776,6 +1780,10 @@ msgstr "손 골격을 가져올 수 없음"
 #: apps/openhouse-overlay/ui.cpp:2764
 msgid "Stale preview"
 msgstr "미리 보기 갱신 중단"
+
+#: apps/openhouse-overlay/ui.cpp:2787
+msgid "A temporary calibration is active in games."
+msgstr "게임에 임시 보정이 적용되어 있습니다."
 
 #: apps/openhouse-overlay/ui.cpp:2765
 msgid "Calibrated"

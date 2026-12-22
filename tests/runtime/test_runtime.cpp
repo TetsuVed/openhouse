@@ -475,6 +475,7 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   ASSERT_EQ(updates.size(), 1u);
   EXPECT_TRUE(updates[0].connected);
   EXPECT_FALSE(connections.at(0).attached);
+  EXPECT_FALSE(connections[0].identityUnconfirmed);
   EXPECT_FALSE(source->SelectFingers(a, source->Fingers(a).epoch));
   input->OnDeviceAttached(a, right);
   input->OnDeviceAttached(b, left);
@@ -600,8 +601,10 @@ TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
   FingerBatch batch;
   EXPECT_FALSE(source->TakeFingers(id, batch));
   EXPECT_FALSE(source->Fingers(id).attached);
+  EXPECT_TRUE(source->Fingers(id).identityUnconfirmed);
   EXPECT_NE(source->Fingers(id).epoch, first.epoch);
   input->OnDeviceDetached(id);
+  EXPECT_FALSE(source->Fingers(id).identityUnconfirmed);
   input->OnDeviceAttached(id, ep.configJson);
   sample[10] = 255;
   decoder.OnReport(read, 1, true, sample, sizeof sample);
@@ -609,6 +612,7 @@ TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
   auto updates = source->UpdatesWithFingers(&connections);
   EXPECT_FALSE(connections.at(0).attached);
   EXPECT_FALSE(connections[0].ready);
+  EXPECT_TRUE(connections[0].identityUnconfirmed);
   EXPECT_FALSE(source->SelectFingers(id, source->Fingers(id).epoch));
   ASSERT_TRUE(updates.at(0).connected && updates[0].input);
   EXPECT_EQ(updates[0].input->fingerIndex, 1);
@@ -617,6 +621,7 @@ TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
   delivery->OnRadioIdentity(id, true);
   decoder.OnReport(read, 1, true, trigger, sizeof trigger);
   EXPECT_TRUE(source->Fingers(id).attached);
+  EXPECT_FALSE(source->Fingers(id).identityUnconfirmed);
   EXPECT_FALSE(source->Fingers(id).ready);
   sample[10] = 0;
   decoder.OnReport(read, 1, true, sample, sizeof sample);

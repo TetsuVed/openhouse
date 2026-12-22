@@ -103,6 +103,8 @@ Under **Settings → Index controllers**, open **Finger Tracking** and enable ex
 
 If too few readings arrive, move away, choose **Retry**, approach the requested pose again and hold still. If a finger has too little range, adjust the strap and start over. Recalibrate after changing the fit. A dim hand means the frame is older than 250 ms. Check the controller connection and SteamVR hand assets if the skeleton is unavailable. For a file error, back up `index_fingers.json`, check file permissions and restore a valid version before restarting the driver.
 
+If the receiver cannot confirm the controller’s identity, buttons can still work while the hand preview and calibration controls are unavailable. Turn the controller off and back on to reconnect it. Check the serial before starting calibration.
+
 ### Debug
 Detailed information about the tracking and the driver's log. Mostly useful when something goes wrong.
 

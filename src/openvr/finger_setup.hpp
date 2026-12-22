@@ -2,6 +2,7 @@
 #include <future>
 #include <memory>
 #include "finger_profiles.hpp"
+#include "hand_skeleton.hpp"
 
 namespace lh::openvr {
 
@@ -9,6 +10,24 @@ namespace lh::openvr {
 struct FingerFrame {
   uint64_t sequence = 0;
   double time = -1;
+  std::optional<FingerProfile> profile{};
+  bool pending = false, reconnect = false;
+
+  void SetProfile(std::optional<FingerProfile> next) {
+    profile = next;
+    pending = true;
+    time = -1;
+  }
+  void Reset() {
+    reconnect = true;
+    time = -1;
+  }
+  // Activation may still be loading the skeleton. Apply changes only at submission.
+  void Apply(HandSkeleton& hand, bool ready) {
+    if (!pending && !reconnect) return;
+    hand.SetProfile(ready ? profile : std::nullopt, reconnect);
+    pending = reconnect = false;
+  }
 
   void Submit(double now, bool captured, bool success) {
     if (!success) time = -1;
@@ -39,27 +58,32 @@ struct FingerSetup {
     });
   }
 
-  void Cancel(runtime::FingerSource& source) {
-    if (write.valid()) claimed->test_and_set();
-    source.SelectFingers({}, 0);
-    serial.clear();
-    client = 0;
+  void Discard(const FingerProfiles& profiles, FingerFrame* frame) {
+    if (hold.preview && frame) frame->SetProfile(ProfileFor(profiles, serial));
     hold = {};
     ++generation;
   }
 
-  void Poll(runtime::FingerSource& source, double now, double clock, const FingerFrame& frame) {
+  void Cancel(runtime::FingerSource& source, const FingerProfiles& profiles, FingerFrame* frame) {
+    if (write.valid()) claimed->test_and_set();
+    source.SelectFingers({}, 0);
+    Discard(profiles, frame);
+    serial.clear();
+    client = 0;
+  }
+
+  void Poll(runtime::FingerSource& source, double now, double clock, const FingerProfiles& profiles, FingerFrame& frame) {
     if (!client) return;
     if (hold.preview) {
       // Allow a brief handoff, but keepAlive cannot sustain a preview without free-hand output.
       if (frame.Fresh(now)) lastPreview = frame.time;
-      if (now < lastPreview || now - lastPreview >= .5) return Cancel(source);
+      if (now < lastPreview || now - lastPreview >= .5) return Cancel(source, profiles, &frame);
     }
     runtime::FingerBatch batch;
     if (clock < renewed || clock - renewed >= 3 || !source.TakeFingers(serial, batch) ||
-        batch.overflow || now < hold.last) return Cancel(source);
+        batch.overflow || now < hold.last) return Cancel(source, profiles, &frame);
     for (size_t i = 0; i < batch.count; ++i)
-      if (!hold.Receive(batch.reports[i])) return Cancel(source);
+      if (!hold.Receive(batch.reports[i])) return Cancel(source, profiles, &frame);
     hold.Tick(now);
   }
 
@@ -94,7 +118,7 @@ struct FingerSetup {
     if (client != sender || serial != id || clock < renewed || clock - renewed >= 3) return false;
     if (action == "cancel") {
       if (write.valid() && claimed->test_and_set()) return false;
-      Cancel(source);
+      Cancel(source, profiles, &frame);
       return true;
     }
     if (!enabled) return false;
@@ -102,13 +126,12 @@ struct FingerSetup {
     if (!j.contains("step") || !j.at("step").is_number_unsigned()) return false;
     // A hold can finish while Start over is in flight. It still targets the same draft.
     if (action == "retry" && (j.at("step") == hold.step || (hold.step && j.at("step") == hold.step - 1))) {
-      hold = {};
-      ++generation;
+      Discard(profiles, &frame);
     } else if (j.at("step") != hold.step) return false;
     else if (action == "capture" && !hold.measuring && hold.step < hold.kVerified) {
       hold.Begin(now);
     } else if (action == "preview" && hold.step == hold.kVerified && !hold.preview) {
-      frame.time = -1;
+      frame.SetProfile(hold.candidate);
       lastPreview = now;
       hold.preview = true;
     } else if (action == "save" && hold.preview && frame.Fresh(now)) {

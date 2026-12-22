@@ -635,22 +635,13 @@ class Device : public ITrackedDeviceServerDriver {
   lh::openvr::FingerFrame fingerFrame;
   lh::runtime::FingerConnection connection;
 
-  void SetProfile(std::optional<lh::openvr::FingerProfile> profile) {
-    fingerProfile_ = profile;
-    profilePending_ = true;
-    fingerFrame.time = -1;
-  }
-
   bool FingerConnected() const { return Active() && connection.attached && info_.role == lh::DeviceRole::Controller &&
                                       info_.controllerType == lh::ControllerType::Index; }
-  void ResetFingerFrame() {
-    resetFingers_ = true;
-    fingerFrame.time = -1;
-  }
   bool SkeletonLeft() const { return info_.controllerRole == "left_hand"; }
   void PublishFingers(nlohmann::json& status, double now) {
     status["left"] = SkeletonLeft();
     status["attached"] = connection.attached;
+    if (connection.identityUnconfirmed) status["identityUnconfirmed"] = true;
     status["epoch"] = connection.epoch;
     if (!FingerConnected() || !connection.ready) return;
     wantJoints_ = true;
@@ -1276,11 +1267,7 @@ class Device : public ITrackedDeviceServerDriver {
 
   void SendSkeleton(double now, const lh::DeviceUpdate* update = nullptr) {
     if (!skeletonHandle_ && !skeletonOtherHandle_) return;
-    // Activate can still be loading the skeleton when the driver queues a profile or reconnect.
-    if (profilePending_ || resetFingers_) {
-      skeleton_.SetProfile(connection.ready ? fingerProfile_ : std::nullopt, resetFingers_);
-      profilePending_ = resetFingers_ = false;
-    }
+    fingerFrame.Apply(skeleton_, connection.ready);
     const double dt = lastSkeletonSent_ < -1e299 ? 0 : now - lastSkeletonSent_;
     lastSkeletonSent_ = now;
     const bool experimental = info_.controllerType == lh::ControllerType::Index && g_experimentalFingers;
@@ -1471,8 +1458,6 @@ class Device : public ITrackedDeviceServerDriver {
   double lastFingerDiagnostic_ = -1e300;
   lh::ControllerInput skeletonInput_;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
-  std::optional<lh::openvr::FingerProfile> fingerProfile_;
-  bool profilePending_ = false, resetFingers_ = false;
   bool wantJoints_ = false;
   const char* fingerMode_ = "disabled";
   lh::openvr::HandSkeleton::Joints joints_{};
@@ -1898,9 +1883,7 @@ class Provider : public IServerTrackedDeviceProvider {
 
   void CancelFingers() {
     const auto device = devices_.find(setup_.serial);
-    if (setup_.hold.preview && device != devices_.end())
-      device->second->SetProfile(lh::openvr::ProfileFor(profiles_, setup_.serial));
-    setup_.Cancel(*source_);
+    setup_.Cancel(*source_, profiles_, device == devices_.end() ? nullptr : &device->second->fingerFrame);
   }
 
   void PollFingers(double now) {
@@ -1908,10 +1891,7 @@ class Provider : public IServerTrackedDeviceProvider {
     const auto device = devices_.find(setup_.serial);
     if (!g_experimentalFingers || device == devices_.end() || !device->second->FingerConnected() ||
         !g_telemetry.Connected(setup_.client)) return CancelFingers();
-    const bool preview = setup_.hold.preview;
-    setup_.Poll(*source_, now, SteadyNow(), device->second->fingerFrame);
-    if (preview && !setup_.client)
-      device->second->SetProfile(lh::openvr::ProfileFor(profiles_, device->first));
+    setup_.Poll(*source_, now, SteadyNow(), profiles_, device->second->fingerFrame);
   }
 
   void FinishFingerWrite(bool stopping = false) {
@@ -1925,7 +1905,7 @@ class Provider : public IServerTrackedDeviceProvider {
         if (device->Info().role != lh::DeviceRole::Controller || device->Info().controllerType != lh::ControllerType::Index)
           continue;
         auto profile = lh::openvr::ProfileFor(result.profiles, id);
-        if (id != setup_.serial && profile != lh::openvr::ProfileFor(profiles_, id)) device->SetProfile(profile);
+        if (id != setup_.serial && profile != lh::openvr::ProfileFor(profiles_, id)) device->fingerFrame.SetProfile(profile);
       }
       profiles_ = std::move(result.profiles);
     } catch (const std::exception&) {
@@ -2138,7 +2118,7 @@ class Provider : public IServerTrackedDeviceProvider {
             if (setup_.write.valid() && setup_.editing == u.serial) setup_.claimed->test_and_set();
           }
           device.connection = next;
-          device.ResetFingerFrame();
+          device.fingerFrame.Reset();
         }
         device.Update(u, SteadyNowFor(now));
       }
@@ -2246,7 +2226,7 @@ class Provider : public IServerTrackedDeviceProvider {
     auto device = std::make_unique<Device>(info);
     device->SetStickDeadzone(thumbDeadzone_);
     if (info.role == lh::DeviceRole::Controller && info.controllerType == lh::ControllerType::Index)
-      if (auto it = profiles_.find(info.serial); it != profiles_.end()) device->SetProfile(it->second);
+      if (auto it = profiles_.find(info.serial); it != profiles_.end()) device->fingerFrame.SetProfile(it->second);
     Device* raw = device.get();
     devices_[info.serial] = std::move(device);
     const std::string shown = info.hostSerial == info.serial ? info.serial : info.serial + " as " + info.hostSerial;
@@ -2760,7 +2740,6 @@ class Provider : public IServerTrackedDeviceProvider {
           const auto now = session_->HostNow();
           PollFingers(now);
           auto device = devices_.find(*id);
-          const bool preview = setup_.hold.preview;
           const bool writing = setup_.write.valid();
           if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
               g_telemetry.Connected(c.client) &&
@@ -2770,8 +2749,6 @@ class Provider : public IServerTrackedDeviceProvider {
               fingerReply_ = std::move(reply);
               continue;
             }
-            if (preview != setup_.hold.preview)
-              device->second->SetProfile(preview ? lh::openvr::ProfileFor(profiles_, *id) : setup_.hold.candidate);
             reply["ok"] = true;
           }
         } else reply["ok"] = RunCommand(j, &error);

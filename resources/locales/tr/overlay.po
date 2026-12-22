@@ -1756,6 +1756,10 @@ msgstr "El önizlemesi için sürücüyü güncelleyin."
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "Serbest el. Parmak açıklığı kumanda sensörlerinden tahmin edilir."
 
+#: apps/openhouse-overlay/ui.cpp:2738
+msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
+msgstr "Kontrolcü kimliği doğrulanamadı. Sorun devam ederse kontrolcüyü yeniden bağlayın."
+
 #: apps/openhouse-overlay/ui.cpp:2727
 msgid "Disconnected"
 msgstr "Bağlı değil"
@@ -1767,6 +1771,10 @@ msgstr "El iskeleti alınamadı"
 #: apps/openhouse-overlay/ui.cpp:2764
 msgid "Stale preview"
 msgstr "Önizleme güncel değil"
+
+#: apps/openhouse-overlay/ui.cpp:2787
+msgid "A temporary calibration is active in games."
+msgstr "Oyunlarda geçici bir kalibrasyon etkin."
 
 #: apps/openhouse-overlay/ui.cpp:2765
 msgid "Calibrated"

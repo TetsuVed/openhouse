@@ -1754,6 +1754,10 @@ msgstr ""
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:2738
+msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:2727
 msgid "Disconnected"
 msgstr ""
@@ -1764,6 +1768,10 @@ msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2764
 msgid "Stale preview"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2787
+msgid "A temporary calibration is active in games."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2765

@@ -254,14 +254,14 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
     if (initialSuccess) {
       last = .375;
       frame.Submit(last, true, true);
-      setup.Poll(source, last, last, frame);
+      setup.Poll(source, last, last, {}, frame);
       ASSERT_EQ(setup.Status("A", last, false, false, frame)["preview"], true);
     }
     for (double elapsed : {.125, .375, .5}) {
       const double now = last + elapsed;
       frame.Submit(now, true, false);
       ASSERT_TRUE(command("keepAlive", now));
-      setup.Poll(source, now, now, frame);
+      setup.Poll(source, now, now, {}, frame);
       if (elapsed < .5) EXPECT_EQ(setup.Status("A", now, false, false, frame)["previewPending"], true);
     }
     EXPECT_FALSE(setup.client);
@@ -273,18 +273,19 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
 TEST(Fingers, DelayedBatchDoesNotExtendHoldOrRefreshRawMeters) {
   Source source;
   FingerSetup setup;
+  FingerFrame frame;
   setup.serial = "A";
   setup.client = 1;
   setup.hold.Begin(0);
   for (int i = 0; i < 4; ++i) source.pending.Push({}, i+1, .3 + i*.02);
-  setup.Poll(source, .36, .36, {});
+  setup.Poll(source, .36, .36, {}, frame);
   source.pending.Push({}, 5, .4);
-  setup.Poll(source, .95, .95, {});
+  setup.Poll(source, .95, .95, {}, frame);
   EXPECT_EQ(setup.hold.count, 5u);
   EXPECT_TRUE(setup.hold.measuring);
   EXPECT_FALSE(setup.Status("A", .95, false, false).contains("raw"));
   source.pending.Push({}, 6, .81);
-  setup.Poll(source, 1, 1, {});
+  setup.Poll(source, 1, 1, {}, frame);
   EXPECT_EQ(setup.hold.step, 1);
 }
 
@@ -343,15 +344,59 @@ TEST(Fingers, LeaseAndTransitions) {
   setup.hold.step = 11;
   ASSERT_TRUE(command("preview"));
   frame.Submit(2, true, true);
-  setup.Poll(source, 2, 4, frame);
+  setup.Poll(source, 2, 4, profiles, frame);
   EXPECT_FALSE(setup.client);
   EXPECT_FALSE(setup.hold.preview);
   EXPECT_FALSE(command("start"));
   frame.Submit(1, true, true);
   ASSERT_TRUE(command("start"));
   source.attached = false;
-  setup.Poll(source, 2, 2, frame);
+  setup.Poll(source, 2, 2, profiles, frame);
   EXPECT_FALSE(setup.client);
+}
+
+TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
+  const auto file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP();
+  HandSkeleton hand;
+  std::string error;
+  ASSERT_TRUE(hand.Load(file, false, &error)) << error;
+  hand.SetExperimental(true);
+  Source source;
+  FingerSetup setup;
+  FingerProfiles profiles{{"A", profile}};
+  FingerFrame frame;
+  frame.SetProfile(profiles.at("A"));
+  auto command = [&](const char* action, uint64_t client = 1) {
+    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+                          {"generation", setup.generation}, {"step", unsigned(setup.hold.step)}},
+                         client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"));
+  };
+  auto submit = [&](float expected) {
+    frame.Apply(hand, source.Fingers("A").ready);
+    lh::ControllerInput in;
+    in.fingerIndex = .4;
+    hand.Update(in, .01);
+    HandSkeleton::Joints joints;
+    hand.Current(false, &joints);
+    frame.Submit(1, true, true);
+    EXPECT_FLOAT_EQ(hand.FilteredCurl(0), expected);
+    return joints[9];  // Free-hand index tip.
+  };
+  const auto saved = submit(3.f / 7);
+  ASSERT_TRUE(command("start"));
+  setup.hold.step = 11;
+  setup.hold.candidate = profile;
+  setup.hold.candidate.open[0] = .4;
+  ASSERT_TRUE(command("preview"));
+  EXPECT_FALSE(frame.Fresh(1));
+  EXPECT_NE(submit(0), saved);
+  EXPECT_TRUE(setup.Status("A", 1, true, false, frame)["preview"].get<bool>());
+  EXPECT_FALSE(command("save", 2));
+  EXPECT_FALSE(command("cancel", 2));
+  ASSERT_TRUE(command("cancel"));
+  EXPECT_FALSE(frame.Fresh(1));
+  EXPECT_EQ(submit(3.f / 7), saved);
 }
 
 TEST(Fingers, CaptureThroughSaveAndReset) {
@@ -380,7 +425,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
       ++r.sequence;
       source.pending.reports[source.pending.count++] = r;
     }
-    setup.Poll(source, r.time, r.time, frame);
+    setup.Poll(source, r.time, r.time, profiles, frame);
   }
   frame.Submit(r.time, true, true);
   ASSERT_TRUE(command("preview"));
@@ -409,11 +454,12 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   auto saved = setup.write.get();
   ASSERT_TRUE(saved.committed);
   profiles = saved.profiles;
-  setup.Cancel(source);
+  setup.Cancel(source, profiles, &frame);
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
   EXPECT_FALSE(command("save"));
 
   // Replacing a calibrated profile also needs an actual frame with the new mapping.
+  frame.Submit(r.time, true, true);
   ASSERT_TRUE(command("start"));
   setup.hold.step = 11;
   setup.hold.candidate = profile;
@@ -423,7 +469,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   frame.Submit(r.time, true, true);
   ASSERT_TRUE(lock.Acquire(std::chrono::milliseconds(100), path));
   ASSERT_TRUE(command("save"));
-  setup.Poll(source, r.time, r.time + 3, frame);
+  setup.Poll(source, r.time, r.time + 3, profiles, frame);
   lock.Release();
   EXPECT_THROW(setup.write.get(), std::exception);
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
@@ -444,6 +490,18 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
 TEST(Fingers, OverlayStateAndCommandRecovery) {
   using namespace openhouse::viewer;
   FingerSetup setup;
+  auto disconnected = setup.Status("A", 0, true, false);
+  disconnected["attached"] = false;
+  EXPECT_FALSE(FingerState::Parse(disconnected)->identityUnconfirmed);
+  disconnected["identityUnconfirmed"] = true;
+  auto uncertain = FingerState::Parse(disconnected);
+  ASSERT_TRUE(uncertain);
+  EXPECT_TRUE(uncertain->identityUnconfirmed);
+  EXPECT_FALSE(uncertain->attached);
+  disconnected["attached"] = true;
+  EXPECT_FALSE(FingerState::Parse(disconnected));
+  disconnected["identityUnconfirmed"] = "true";
+  EXPECT_FALSE(FingerState::Parse(disconnected));
   setup.serial = "A";
   setup.client = 1;
   auto json = setup.Status("A", 0, true, false);
@@ -586,6 +644,26 @@ TEST(Fingers, ProjectedFingerLifts) {
     }
   }
   EXPECT_LT(right[0][0], right[3][0]);
+}
+
+TEST(Fingers, ActivePreviewBelongsOnlyToTheMatchingDraft) {
+  using openhouse::viewer::FingerState;
+  FingerSetup setup;
+  setup.serial = "A";
+  setup.client = 1;
+  setup.hold.step = 11;
+  setup.hold.preview = true;
+  for (bool saved : {false, true}) {
+    auto preview = setup.Status("A", 0, saved, false, {1, 0});
+    preview["frame"] = {{"sequence", 1u}, {"age", 0}, {"mode", "calibrated"}, {"curl", FingerValues{}},
+                        {"splay", FingerValues{}}, {"joints", FingerState::Joints{}}};
+    auto visible = FingerState::Parse(preview);
+    ASSERT_TRUE(visible && visible->preview && visible->busy);
+    EXPECT_TRUE(visible->OwnsDraft("A", "A", setup.generation));
+    EXPECT_FALSE(visible->OwnsDraft("A", "", setup.generation));
+    EXPECT_FALSE(visible->OwnsDraft("A", "B", setup.generation));
+    EXPECT_FALSE(visible->OwnsDraft("A", "A", setup.generation - 1));
+  }
 }
 
 TEST(Fingers, TelemetryGeometryAndMalformedFrames) {

@@ -1757,6 +1757,10 @@ msgstr "手を表示するにはドライバーを更新してください。"
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "コントローラーを持たない手。指の開きはセンサーから推定します。"
 
+#: apps/openhouse-overlay/ui.cpp:2738
+msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
+msgstr "コントローラーを識別できません。この状態が続く場合は、コントローラーを再接続してください。"
+
 #: apps/openhouse-overlay/ui.cpp:2727
 msgid "Disconnected"
 msgstr "未接続"
@@ -1768,6 +1772,10 @@ msgstr "手の骨格を取得できません"
 #: apps/openhouse-overlay/ui.cpp:2764
 msgid "Stale preview"
 msgstr "表示の更新が停止中"
+
+#: apps/openhouse-overlay/ui.cpp:2787
+msgid "A temporary calibration is active in games."
+msgstr "ゲームに一時的な調整が反映されています。"
 
 #: apps/openhouse-overlay/ui.cpp:2765
 msgid "Calibrated"
