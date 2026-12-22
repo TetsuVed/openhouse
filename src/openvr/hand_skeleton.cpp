@@ -360,7 +360,8 @@ void HandSkeleton::Update(const ControllerInput& in, double seconds) {
   }
   s.fade = std::min(1.f, s.fade + dt / 0.2f);
   if (experimental_) {
-    s.splayEstimation = s.splayEstimationSolver.Update(in, dt, 0.4f, splayScale_, true, true, true, true, true);
+    s.splayEstimation = s.splayEstimationSolver.Update(in, dt, 0.4f, splayScale_, true, true, true, true, true,
+                                                        profile_ ? &*profile_ : nullptr);
   }
 }
 

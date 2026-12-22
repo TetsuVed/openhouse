@@ -50,6 +50,11 @@ class HandSkeleton {
     if (on != experimental_) { state_.splayEstimationSolver = {}; }
     experimental_ = on;
   }
+  void ResetFingers() { state_.splayEstimationSolver = {}; }
+  void SetProfile(std::optional<FingerProfile> profile) {
+    if (profile != profile_) ResetFingers();
+    profile_ = profile;
+  }
   bool Experimental() const { return experimental_; }
   // How far the fingers fan out, 1 by default (0 none, up to 2).
   void SetSplayScale(float scale) { splayScale_ = std::isfinite(scale) ? std::clamp(scale, 0.f, 2.f) : 1.f; }
@@ -97,6 +102,7 @@ class HandSkeleton {
   void BuildRig();
   void ExperimentalFingers(Bones& out, bool withController) const;
   void ExperimentalThumb(Bones& out, bool withController) const;
+  std::optional<FingerProfile> profile_;
   bool experimental_ = false;
   float splayScale_ = 1;
   bool rigOk_ = false;

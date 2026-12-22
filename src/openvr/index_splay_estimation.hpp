@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include "lh/session.hpp"
+#include "finger_calibration.hpp"
 
 namespace lh::openvr::index_splay_estimation {
 constexpr float kTau = 6.283185307179586f;
@@ -114,9 +115,8 @@ struct OpenhouseJointCurl {
   std::array<float,4> curl{},speed{};
   std::array<std::array<float,3>,4> joint{},velocity{};
   float squeeze=0.f,squeezeV=0.f;
-  void Update(const ControllerInput& in,float dt) {
+  void Update(const ControllerInput& in,float dt,const std::array<float,4>& x) {
     dt=std::isfinite(dt)?std::clamp(dt,0.f,.25f):0.f;
-    const auto x=OpenhouseCurlTargets(in);
     for(int f=0;f<4;++f) {
       if(!ready){curl[f]=x[f];speed[f]=0.f;}
       else if(dt>0.f){
@@ -327,26 +327,29 @@ inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<fl
 
 class Solver {
  public:
-  Sample Update(const ControllerInput& in, float dt, float amount = 0.4f, float scale = 1.f, bool calibrated = true, bool biomechanical = false, bool hybrid = false, bool closeFan = false, bool precisionClose = false) {
+  Sample Update(const ControllerInput& in, float dt, float amount = 0.4f, float scale = 1.f, bool calibrated = true, bool biomechanical = false, bool hybrid = false, bool closeFan = false, bool precisionClose = false, const FingerProfile* profile = nullptr) {
     Sample s;
-    const auto raw = Curls(in);
+    const auto raw = !hybrid ? Curls(in) : profile
+        ? profile->Targets({in.fingerIndex, in.fingerMiddle, in.fingerRing, in.fingerPinky})
+        : OpenhouseCurlTargets(in);
     if(hybrid){
-      originalCurl_.Update(in,dt);
+      originalCurl_.Update(in,dt,raw);
       s.curl=originalCurl_.curl;
       s.jointCurl=originalCurl_.joint;
     } else for (int f=0;f<4;++f) s.curl[f] = curls_[f].Sample(raw[f],dt,amount);
     // Use unsmoothed proximity for splay, then smooth the resulting angles once.
-    const auto cue = calibrated ? OpenHandFanCue(in) : FanCue{FanRatio(in),0.f};
-    s.fanRatio = cue.ratio;
-    s.openCueWeight = cue.weight;
-    auto angles = Fan(in,raw,calibrated);
+    std::array<float,4> angles;
     if (biomechanical || hybrid) {
-      const auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,OpenhouseCurlTargets(in),precisionClose) :
-                                           BiomechanicalPoseV2(in,OpenhouseCurlTargets(in))) : BiomechanicalPose(in,raw);
+      const auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,raw,precisionClose) :
+                                           BiomechanicalPoseV2(in,raw)) : BiomechanicalPose(in,raw);
       angles=pose.angles;
       s.indexApproach=pose.indexApproach;
       s.neighborTarget=pose.coupling;
-      s.openCueWeight=0.f; // the common fan cue is not used
+    } else {
+      const auto cue = calibrated ? OpenHandFanCue(in) : FanCue{FanRatio(in),0.f};
+      s.fanRatio = cue.ratio;
+      s.openCueWeight = cue.weight;
+      angles = Fan(in,raw,calibrated);
     }
     s.splayTarget=angles;
     constexpr float maxRad = 12.f*kTau/360.f;
