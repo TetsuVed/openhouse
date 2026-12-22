@@ -27,6 +27,7 @@
 #include "runtime/covered_legs.hpp"
 #include "runtime/device_role.hpp"
 #include "runtime/device_tracker.hpp"
+#include "runtime/finger_reports.hpp"
 #include "runtime/index_input.hpp"
 #include "runtime/mapped_input.hpp"
 #include "runtime/model_scale.hpp"
@@ -445,6 +446,102 @@ TEST(ModelScale, AppliesTheMatchingReference) {
 
   std::vector<ScaleReference> none;
   EXPECT_FALSE(lh::runtime::ParseScaleReferences("[1, 2]", &none, &error));
+}
+
+TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
+  namespace fs = std::filesystem;
+  auto dir = fs::temp_directory_path() / ("lh-preinit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  fs::create_directories(dir);
+  const std::string a = "LHR-A", b = "LHR-B";
+  auto config = nlohmann::json::parse(kTestTrackerConfig);
+  config["device_class"] = "controller";
+  config["model_number"] = "Knuckles Right";
+  config["tracked_controller_role"] = "right_hand";
+  auto right = config.dump();
+  config["tracked_controller_role"] = "left_hand";
+  auto left = config.dump();
+  std::ofstream(dir / "LHR-A.json") << right;
+  SessionOptions options;
+  options.preinitDirectory = platform::PathUtf8(dir);
+  options.replayPath = platform::PathUtf8(dir / "missing.lhraw");  // load preinit without opening USB
+  auto session = Session::Create(options);
+  EXPECT_FALSE(session->Start());
+  auto* input = dynamic_cast<IInputSink*>(session.get());
+  auto* source = dynamic_cast<FingerSource*>(session.get());
+  ASSERT_TRUE(input && source);
+  std::vector<FingerConnection> connections;
+  auto updates = source->UpdatesWithFingers(&connections);
+  ASSERT_EQ(updates.size(), 1u);
+  EXPECT_TRUE(updates[0].connected);
+  EXPECT_FALSE(connections.at(0).attached);
+  EXPECT_FALSE(source->SelectFingers(a));
+  input->OnDeviceAttached(a, right);
+  input->OnDeviceAttached(b, left);
+  EXPECT_TRUE(source->Fingers(a).attached);
+  InputReport button, zero;
+  button.hasTrigger = true;
+  button.trigger = 10;
+  zero.hasExtended = true;
+  zero.extended[0] = 0xa1;
+  input->OnInput(a, button);
+  EXPECT_FALSE(source->Fingers(a).ready);
+  EXPECT_FALSE(source->SelectFingers(a));
+  input->OnInput(a, zero);
+  ASSERT_TRUE(source->Fingers(a).ready);
+  EXPECT_FALSE(source->Fingers(b).ready);
+  ASSERT_TRUE(source->SelectFingers(a));
+  FingerBatch batch;
+  input->OnInput(b, zero);
+  input->OnInput(a, zero);
+  session->Updates();
+  session->Snapshot();
+  input->OnInput(a, button);
+  input->OnInput(a, zero);
+  ASSERT_TRUE(source->TakeFingers(a, batch));
+  ASSERT_EQ(batch.count, 3u);
+  EXPECT_EQ(batch.reports[0].sequence, 2u);
+  EXPECT_EQ(batch.reports[0].proximity, (std::array<double, 4>{}));
+  EXPECT_EQ(batch.reports[1].sequence, 0u);
+  EXPECT_EQ(batch.reports[2].sequence, 3u);
+  ASSERT_TRUE(source->TakeFingers(a, batch));
+  EXPECT_EQ(batch.count, 0u);
+
+  const auto epoch = source->Fingers(a).epoch;
+  input->OnInput(a, zero);
+  session->SetDeviceEnabled(a, false);
+  session->SetDeviceEnabled(a, true);
+  EXPECT_NE(source->Fingers(a).epoch, epoch);
+  EXPECT_FALSE(source->Fingers(a).ready);
+  EXPECT_TRUE(source->Fingers(b).ready);
+  input->OnInput(a, zero);
+  EXPECT_FALSE(source->TakeFingers(a, batch));
+  ASSERT_TRUE(source->SelectFingers(a));
+  ASSERT_TRUE(source->TakeFingers(a, batch));
+  EXPECT_EQ(batch.count, 0u);
+
+  input->OnDeviceDetached(a);
+  EXPECT_FALSE(source->Fingers(a).attached);
+  input->OnDeviceAttached(a, left);
+  EXPECT_FALSE(source->Fingers(a).ready);
+  EXPECT_FALSE(source->TakeFingers(a, batch));
+  input->OnInput(a, zero);
+  ASSERT_TRUE(source->SelectFingers(a));
+  input->OnDeviceAttached(b, right);
+  EXPECT_TRUE(source->TakeFingers(a, batch));
+  EXPECT_FALSE(source->Fingers(b).ready);
+  input->OnInput(b, zero);
+  updates = source->UpdatesWithFingers(&connections);
+  ASSERT_EQ(updates.size(), 2u);
+  EXPECT_TRUE(connections.at(0).ready && connections.at(1).ready);
+  auto snapshot = session->Snapshot();
+  ASSERT_EQ(snapshot.devices.size(), 2u);
+  EXPECT_EQ(snapshot.devices[0].info.controllerRole, "left_hand");
+  EXPECT_EQ(snapshot.devices[1].info.controllerRole, "right_hand");
+  input->OnDeviceAttached(a, right);
+  EXPECT_FALSE(source->TakeFingers(a, batch));
+  EXPECT_FALSE(source->Fingers(a).ready);
+  EXPECT_TRUE(source->Fingers(b).ready);
+  fs::remove_all(dir);
 }
 
 TEST(IndexInput, DecodesButtonsAxesAndExtendedRecord) {

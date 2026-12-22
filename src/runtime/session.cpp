@@ -190,16 +190,17 @@ ControllerType ControllerTypeFromConfig(const std::string& configJson) {
 
 class SessionImpl final : public Session, public InputSinkBase, public FingerSource {
  public:
+  FingerConnection Fingers(const std::string& serial) const override {
+    std::lock_guard lock(mutex_);
+    auto it = devices_.find(serial);
+    return it == devices_.end() ? FingerConnection{} : Connection(it->second);
+  }
   bool SelectFingers(const std::string& serial) override {
     std::lock_guard lock(mutex_);
-    fingerSerial_.clear();
-    fingers_.count = 0;
-    fingers_.overflow = false;
+    ClearSelection();
     if (serial.empty()) return true;
     auto it = devices_.find(serial);
-    if (it == devices_.end() || !it->second.attached || !Enabled(serial) || !it->second.input ||
-        it->second.info.role != DeviceRole::Controller || it->second.info.controllerType != ControllerType::Index)
-      return false;
+    if (it == devices_.end() || !Connection(it->second).ready) return false;
     fingerSerial_ = serial;
     return true;
   }
@@ -230,7 +231,8 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
   bool Running() const override { return running_; }
   bool Finished() const override { return finished_; }
   SessionSnapshot Snapshot() const override;
-  std::vector<DeviceUpdate> Updates() const override;
+  std::vector<DeviceUpdate> Updates() const override { return UpdatesWithFingers(nullptr); }
+  std::vector<DeviceUpdate> UpdatesWithFingers(std::vector<FingerConnection>* connections) const override;
   double HostNow() const override {
     std::lock_guard lock(mutex_);
     if (options_.replayPath.empty() && running_) now_ = std::max(now_, SteadyNow());
@@ -374,6 +376,8 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
     double clockOffset = 0;
     bool haveClock = false;
     bool attached = false;
+    uint64_t fingerEpoch = 0;
+    bool haveFingers = false;
     // Preinitialized and never attached yet: reported connected (uninitialized) so hosts
     // that only take devices at startup (Monado) keep it. Cleared on the first attach.
     bool preinitConnected = false;
@@ -644,6 +648,21 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
   bool lh2Placed_ = false;    // a 2.0 station in the room in use (UpdateMixedRoom)
   double lastScout_ = -1e300;
   std::deque<SessionEvent> events_;
+  FingerConnection Connection(const Device& d) const {
+    if (!d.input || d.info.role != DeviceRole::Controller || d.info.controllerType != ControllerType::Index) return {};
+    const bool live = d.attached && Enabled(d.info.serial) && now_ - d.lastData < 1.0;
+    return {d.fingerEpoch, live, live && d.haveFingers};
+  }
+  void ClearSelection() {
+    fingerSerial_.clear();
+    fingers_.count = 0;
+    fingers_.overflow = false;
+  }
+  void InvalidateFingers(Device& d) {
+    if (d.info.serial == fingerSerial_) ClearSelection();
+    ++d.fingerEpoch;
+    d.haveFingers = false;
+  }
   std::string fingerSerial_;
   FingerBatch fingers_;
   mutable double now_ = 0;  // latest host time seen (live: steady clock)
@@ -924,6 +943,7 @@ void SessionImpl::OnDeviceAttached(const DeviceId& id, const std::string& config
   auto& d = devices_[id];
   const bool wasAttached = d.attached;
   const std::string config = configJson.empty() ? d.info.configJson : configJson;
+  if (!wasAttached || (!config.empty() && d.info.configJson != config)) InvalidateFingers(d);
   d.attached = true;
   d.preinitConnected = false;
   d.info.serial = id;
@@ -960,7 +980,6 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.clockOffset = 0;
     d.info.batteryPercent.reset();
     d.info.charging = false;
-    if (id == fingerSerial_) fingerSerial_.clear();
     d.input.reset();
     d.info.configJson = config;
     d.info.role = RoleFromConfig(config);
@@ -1121,7 +1140,7 @@ void SessionImpl::OnDeviceDetached(const DeviceId& id) {
   if (usb_) usb_->OnDeviceGone(id);
   auto found = devices_.find(id);
   if (found == devices_.end()) return;
-  if (id == fingerSerial_) fingerSerial_.clear();
+  InvalidateFingers(found->second);
   found->second.attached = false;
   if (mixedActive_) found->second.lightMode = -1;  // a device starts in LH1 mode: choose again
   Emit(SessionEventType::DeviceDisconnected, id, id + " disconnected");
@@ -1136,6 +1155,7 @@ void SessionImpl::OnClockOffset(const DeviceId& id, double offset) {
 }
 
 void SessionImpl::Touch(Device& d, double deviceTime) {
+  if (d.haveFingers && now_ - d.lastData >= 1.0) InvalidateFingers(d);
   const double host = d.haveClock ? HostTime(d, deviceTime) : now_;
   if (host > d.lastData) d.lastData = std::min(host, now_ + 1.0);
 }
@@ -1448,8 +1468,9 @@ void SessionImpl::OnInput(const DeviceId& id, const InputReport& report) {
   auto& d = found->second;
   const auto previous = d.input->FingerSequence();
   d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
+  const auto sequence = d.input->FingerSequence();
+  if (sequence != previous && d.attached) d.haveFingers = true;
   if (!fingerSerial_.empty() && id == fingerSerial_) {
-    const auto sequence = d.input->FingerSequence();
     // Trigger-only changes can invalidate a hold, but never count as samples.
     if (sequence != previous || report.hasTrigger || report.hasButtons)
       fingers_.Push(d.input->State(), sequence != previous ? sequence : 0, now_);
@@ -2440,13 +2461,15 @@ SessionSnapshot SessionImpl::Snapshot() const {
   return snap;
 }
 
-std::vector<DeviceUpdate> SessionImpl::Updates() const {
+std::vector<DeviceUpdate> SessionImpl::UpdatesWithFingers(std::vector<FingerConnection>* connections) const {
   std::lock_guard lock(mutex_);
   if (options_.replayPath.empty() && running_) now_ = std::max(now_, SteadyNow());
   std::vector<DeviceUpdate> out;
   out.reserve(devices_.size());
+  if (connections) connections->clear();
   for (const auto& [id, d] : devices_) {
     if (!d.tracker) continue;
+    if (connections) connections->push_back(Connection(d));
     DeviceUpdate u;
     u.serial = id;
     u.role = d.info.role;
@@ -2807,6 +2830,7 @@ void SessionImpl::SetDeviceEnabled(const std::string& serial, bool enabled) {
   else disabled_.insert(serial);
   auto found = devices_.find(serial);
   if (found != devices_.end() && found->second.tracker) {
+    if (!enabled) InvalidateFingers(found->second);
     // Start clean when re-enabled; stale filter state is worse than a fresh bootstrap.
     auto& d = found->second;
     TrackedObjectModel model;

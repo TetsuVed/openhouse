@@ -26,7 +26,16 @@ struct FingerBatch {
   }
 };
 
+struct FingerConnection {
+  uint64_t epoch = 0;
+  bool attached = false, ready = false;
+  bool operator==(const FingerConnection&) const = default;
+};
+
 struct FingerSource {
+  // Parallel to Updates(), under the same lock so readiness always describes that input.
+  virtual std::vector<DeviceUpdate> UpdatesWithFingers(std::vector<FingerConnection>* connections) const = 0;
+  virtual FingerConnection Fingers(const std::string& serial) const = 0;
   virtual bool SelectFingers(const std::string& serial) = 0;
   virtual bool TakeFingers(const std::string& serial, FingerBatch& out) = 0;
 };

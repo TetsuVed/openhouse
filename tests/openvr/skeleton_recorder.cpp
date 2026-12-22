@@ -51,13 +51,13 @@ int main(int argc, char** argv) {
     for (int left = 0; left < 2; ++left) {
       auto hand = hands[left];
       vr::InputSkeletalActionData_t data{};
-      if (input->GetSkeletalActionData(hand, &data, sizeof(data)) != vr::VRInputError_None || !data.bActive) continue;
+      if (input->GetSkeletalActionData(hand, &data, sizeof(data)) != vr::VRInputError_None) { ++errors; continue; }
+      if (!data.bActive) continue;
       vr::VRBoneTransform_t with[31], without[31];
       if (input->GetSkeletalBoneData(hand, vr::VRSkeletalTransformSpace_Parent, vr::VRSkeletalMotionRange_WithController, with, 31) !=
               vr::VRInputError_None ||
           input->GetSkeletalBoneData(hand, vr::VRSkeletalTransformSpace_Parent, vr::VRSkeletalMotionRange_WithoutController, without,
-                                     31) != vr::VRInputError_None)
-        continue;
+                                     31) != vr::VRInputError_None) { ++errors; continue; }
       vr::VRSkeletalSummaryData_t summary{};
       if (input->GetSkeletalSummaryData(hand, vr::VRSummaryType_FromDevice, &summary) != vr::VRInputError_None) { ++errors; continue; }
       vr::EVRSkeletalTrackingLevel level = vr::VRSkeletalTracking_Estimated;
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
   }
   const bool failed = std::ferror(out);
   const bool closed = std::fclose(out) == 0;
-  std::printf("%d right, %d left, %d action/summary errors in %s\n", rows[0], rows[1], errors, argv[2]);
+  std::printf("%d right, %d left, %d skeletal API errors in %s\n", rows[0], rows[1], errors, argv[2]);
   vr::VR_Shutdown();
   return !failed && closed && (rows[0] || rows[1]) && !errors ? 0 : 1;
 }

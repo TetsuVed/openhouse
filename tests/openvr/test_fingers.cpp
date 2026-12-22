@@ -36,22 +36,29 @@ TEST(Fingers, Persistence) {
   namespace fs = std::filesystem;
   const auto dir = fs::temp_directory_path() / ("lh-fingers-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   auto path = dir / "index_fingers.json";
-  EXPECT_TRUE(ReadFingerProfiles(path).empty());
+  EXPECT_TRUE(ReadFingerProfiles(path).profiles.empty());
   auto other = profile;
   other.open[1] = .1;
-  ReadFingerProfiles(path, "A", &profile);
-  ReadFingerProfiles(path, "B", &other);
-  auto restarted = ReadFingerProfiles(path);
+  auto edit = [&](FingerEdit request) { return ReadFingerProfiles(path, &request); };
+  auto a = std::async(std::launch::async, edit, FingerEdit{"A", {}, profile});
+  auto b = std::async(std::launch::async, edit, FingerEdit{"B", {}, other});
+  ASSERT_TRUE(a.get().committed);
+  ASSERT_TRUE(b.get().committed);
+  auto restarted = ReadFingerProfiles(path).profiles;
   EXPECT_EQ(restarted.at("A"), profile);
   EXPECT_EQ(restarted.at("B"), other);
-  ReadFingerProfiles(path, "B");
+  EXPECT_FALSE(edit({"B", {}, profile}).committed);
+  EXPECT_FALSE(edit({"B", profile, {}}).committed);
+  EXPECT_FALSE(edit({"B", profile, profile}).committed);
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), other);
+  EXPECT_TRUE(edit({"B", other, {}}).committed);
   fs::create_directory(dir / "index_fingers.json.tmp");
-  EXPECT_THROW(ReadFingerProfiles(path, "A"), std::exception);
-  EXPECT_EQ(ReadFingerProfiles(path).at("A"), profile);
+  EXPECT_THROW(edit({"A", profile, {}}), std::exception);
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("A"), profile);
   fs::remove(dir / "index_fingers.json.tmp");
   for (auto bad : {"{", "{}", "null", R"({"version":2,"controllers":{}})", R"({"version":1,"controllers":{"A":{"open":[]}}})"}) {
     std::ofstream(path) << bad;
-    EXPECT_THROW(ReadFingerProfiles(path, "A", &other), std::exception);
+    EXPECT_THROW(edit({"A", profile, other}), std::exception);
     std::string after;
     std::ifstream(path) >> after;
     EXPECT_EQ(after, bad);
@@ -135,9 +142,13 @@ TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
 
 struct Source : lh::runtime::FingerSource {
   bool attached = true;
+  lh::runtime::FingerBatch pending{};
+  lh::runtime::FingerConnection Fingers(const std::string&) const override { return {1, attached, attached}; }
+  std::vector<lh::DeviceUpdate> UpdatesWithFingers(std::vector<lh::runtime::FingerConnection>*) const override { return {}; }
   bool SelectFingers(const std::string&) override { return attached; }
   bool TakeFingers(const std::string&, lh::runtime::FingerBatch& batch) override {
-    batch.count = 0;
+    batch = pending;
+    pending.count = 0;
     return attached;
   }
 };
@@ -146,9 +157,10 @@ TEST(Fingers, LeaseAndTransitions) {
   Source source;
   FingerSetup setup;
   FingerProfiles profiles;
+  FingerFrame frame{1, 1};
   auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
     return setup.Command({{"action", action}, {"serial", "A"}, {"generation", generation ? generation : setup.generation},
-                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles);
+                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame);
   };
   for (int step = 0; step <= 11; ++step) {
     ASSERT_TRUE(command("start"));
@@ -166,11 +178,19 @@ TEST(Fingers, LeaseAndTransitions) {
   EXPECT_FALSE(command("capture"));
   EXPECT_TRUE(command("retry"));
   EXPECT_FALSE(setup.hold.measuring);
+  setup.hold.step = 1;
+  const auto old = setup.generation;
+  ASSERT_TRUE(setup.Command({{"action","retry"},{"serial","A"},{"generation",old},{"step",0u}},
+                            1, 1, 1, true, source, {}, profiles, frame));
+  EXPECT_EQ(setup.hold.step, 0);
+  EXPECT_FALSE(command("capture", 1, old));
   setup.hold.step = 11;
   ASSERT_TRUE(command("preview"));
   setup.Poll(source, 2, 4, true);
   EXPECT_FALSE(setup.client);
   EXPECT_FALSE(setup.hold.preview);
+  EXPECT_FALSE(command("start"));
+  frame.Submit(1, true, true);
   ASSERT_TRUE(command("start"));
   source.attached = false;
   setup.Poll(source, 2, 2, true);
@@ -185,9 +205,10 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   FingerSetup setup;
   FingerProfiles profiles;
   lh::runtime::FingerReport r{};
+  FingerFrame frame{1, 0};
   auto command = [&](const char* action) {
     return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"step",unsigned(setup.hold.step)}},
-                         1, r.time, r.time, true, source, path, profiles);
+                         1, r.time, r.time, true, source, path, profiles, frame);
   };
   ASSERT_TRUE(command("start"));
   for (int step = 0; step < 11; ++step) {
@@ -199,17 +220,116 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
     for (int i = 0; i < 6; ++i) {
       r.time += .2;
       ++r.sequence;
-      ASSERT_TRUE(setup.hold.Receive(r));
+      source.pending.reports[source.pending.count++] = r;
     }
+    setup.Poll(source, r.time, r.time, true);
   }
+  frame.Submit(r.time, true, true);
   ASSERT_TRUE(command("preview"));
   ASSERT_TRUE(profiles.empty());
-  ASSERT_TRUE(command("save"));
-  EXPECT_EQ(ReadFingerProfiles(path).at("B"), profile);
+  auto status = [&] { return setup.Status("B", r.time, false, false, frame); };
   EXPECT_FALSE(command("save"));
+  EXPECT_EQ(status()["previewPending"], true);
+  frame.Submit(r.time, true, false);
+  EXPECT_FALSE(command("save"));
+  frame.Submit(r.time, true, true);
+  EXPECT_EQ(status()["preview"], true);
+  frame.Submit(r.time, false, false);
+  EXPECT_EQ(status()["preview"], false);
+  EXPECT_FALSE(command("save"));
+  frame.Submit(r.time, true, true);
+  fs::create_directories(dir);
+  lh::platform::ProcessLock lock;
+  ASSERT_TRUE(lock.Acquire(std::chrono::milliseconds(100), path));
+  ASSERT_TRUE(command("save"));
+  EXPECT_EQ(setup.write.wait_for(std::chrono::milliseconds(0)), std::future_status::timeout);
+  EXPECT_FALSE(command("save"));
+  EXPECT_FALSE(command("retry"));
+  EXPECT_TRUE(command("keepAlive"));
+  EXPECT_FALSE(fs::exists(path));
+  lock.Release();
+  auto saved = setup.write.get();
+  ASSERT_TRUE(saved.committed);
+  profiles = saved.profiles;
+  setup.Cancel(source);
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
+  EXPECT_FALSE(command("save"));
+
+  // Replacing a calibrated profile also needs an actual frame with the new mapping.
+  ASSERT_TRUE(command("start"));
+  setup.hold.step = 11;
+  setup.hold.candidate = profile;
+  setup.hold.candidate.open[0] = 0;
+  ASSERT_TRUE(command("preview"));
+  EXPECT_FALSE(command("save"));
+  frame.Submit(r.time, true, true);
+  ASSERT_TRUE(lock.Acquire(std::chrono::milliseconds(100), path));
+  ASSERT_TRUE(command("save"));
+  setup.Poll(source, r.time, r.time + 3, true);
+  lock.Release();
+  EXPECT_THROW(setup.write.get(), std::exception);
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
+  source.attached = false;
+  EXPECT_FALSE(command("reset"));
+  source.attached = true;
+  fs::create_directory(dir / "index_fingers.json.tmp");
   ASSERT_TRUE(command("reset"));
-  EXPECT_TRUE(ReadFingerProfiles(path).empty());
+  EXPECT_THROW(setup.write.get(), std::exception);
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
+  fs::remove(dir / "index_fingers.json.tmp");
+  ASSERT_TRUE(command("reset"));
+  EXPECT_TRUE(setup.write.get().committed);
+  EXPECT_TRUE(ReadFingerProfiles(path).profiles.empty());
   fs::remove_all(dir);
+}
+
+TEST(Fingers, OverlayStateAndCommandRecovery) {
+  using namespace openhouse::viewer;
+  FingerSetup setup;
+  setup.serial = "A";
+  setup.client = 1;
+  auto json = setup.Status("A", 0, true, false);
+  for (auto [field, high] : {std::pair{"step", 11}, {"count", 1024}, {"failedFinger", 3}, {"neighbours", 15}}) {
+    auto bad = json;
+    bad[field] = high;
+    EXPECT_TRUE(FingerState::Parse(bad));
+    for (const auto& n : nlohmann::json::array({-2, high + 1, 0.5, 1e100, 4294967296ULL, UINT64_MAX, true})) {
+      bad[field] = n;
+      EXPECT_FALSE(FingerState::Parse(bad)) << field << " " << n;
+    }
+  }
+  auto state = *FingerState::Parse(json);
+  state.age = .125;
+  EXPECT_FALSE(state.Stale(.125));
+  EXPECT_TRUE(state.Stale(.126));
+  EXPECT_TRUE(state.Stale(-.1));
+  state.busy = false;
+  FingerReset reset{"A", state.generation, 42, state.epoch};
+  EXPECT_TRUE(reset.Matches("A", state, 42));
+  EXPECT_FALSE(reset.Matches("B", state, 42));
+  EXPECT_FALSE(reset.Matches("A", state, 43));
+  state.attached = false;
+  EXPECT_FALSE(reset.Matches("A", state, 42));
+  state.attached = true;
+  ++state.generation;
+  EXPECT_FALSE(reset.Matches("A", state, 42));
+  FingerGuide guide;
+  guide.Follow(state, 10);
+  guide.Follow(state, 12);
+  EXPECT_FALSE(guide.CaptureDue(14, false));
+  EXPECT_FALSE(guide.CaptureDue(15, true));
+  EXPECT_TRUE(guide.CaptureDue(15, false));
+  EXPECT_TRUE(guide.KeepAfterRejection("capture", 15));
+  EXPECT_FALSE(guide.CaptureDue(16, false));
+  EXPECT_TRUE(guide.CaptureDue(17, false));
+  state.step = 1;
+  guide.Follow(state, 18);
+  EXPECT_EQ(guide.cue, 20);
+  EXPECT_TRUE(guide.KeepAfterRejection("retry", 18));
+  EXPECT_FALSE(guide.KeepAfterRejection("start", 18));
+  guide.previewRequested = true;
+  EXPECT_TRUE(guide.KeepAfterRejection("preview", 18));
+  EXPECT_FALSE(guide.previewRequested);
 }
 
 TEST(Fingers, TelemetryGeometryAndMalformedFrames) {
