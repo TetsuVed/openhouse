@@ -121,6 +121,11 @@ struct FingerReset {
   }
 };
 
+// Unmatched replies, including heartbeats and late saves, must not replace a timeout notice.
+inline bool IsPendingReply(uint64_t id, uint64_t fingerPending, bool commandPending) {
+  return id && (id == fingerPending || commandPending);
+}
+
 struct FingerGuide {
   int step = -1;
   double cue = 0;

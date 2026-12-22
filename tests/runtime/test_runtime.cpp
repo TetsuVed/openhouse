@@ -588,6 +588,54 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   fs::remove_all(dir);
 }
 
+TEST(IndexInput, DisabledTriggerChangesReachOnlyCalibrationAfterEnable) {
+  auto session = Session::Create();
+  auto* input = dynamic_cast<IInputSink*>(session.get());
+  auto* source = dynamic_cast<FingerSource*>(session.get());
+  ASSERT_TRUE(input && source);
+  auto config = nlohmann::json::parse(kTestTrackerConfig);
+  config["device_class"] = "controller";
+  config["model_number"] = "Knuckles Right";
+  for (auto id : {"A", "B"}) input->OnDeviceAttached(id, config.dump());
+  InputReport a1;
+  a1.hasExtended = true;
+  a1.extended[0] = 0xa1;
+  auto trigger = [&](const char* id, bool pulled, bool clicked) {
+    InputReport travel, buttons;
+    travel.hasTrigger = true;
+    travel.trigger = pulled ? 128 : 0;
+    buttons.hasButtons = true;
+    buttons.buttons = clicked ? 1 : 0;
+    input->OnInput(id, travel);
+    input->OnInput(id, buttons);
+  };
+  FingerBatch batch;
+  for (bool pulled : {true, false}) for (bool clicked : {true, false}) {
+    trigger("A", !pulled, !clicked);
+    input->OnInput("A", a1);
+    ASSERT_TRUE(source->SelectFingers("A", source->Fingers("A").epoch));
+    session->SetDeviceEnabled("A", false);
+    trigger("A", pulled, clicked);
+    trigger("B", !pulled, !clicked);
+    input->OnInput("A", a1);
+    EXPECT_FALSE(session->Updates().at(0).input);
+    EXPECT_FALSE(source->TakeFingers("A", batch));
+    session->SetDeviceEnabled("A", true);
+    EXPECT_FALSE(source->Fingers("A").ready);
+    input->OnInput("A", a1);
+    ASSERT_TRUE(source->SelectFingers("A", source->Fingers("A").epoch));
+    input->OnInput("A", a1);
+    ASSERT_TRUE(source->TakeFingers("A", batch));
+    ASSERT_EQ(batch.count, 1u);
+    EXPECT_DOUBLE_EQ(batch.reports[0].trigger, pulled ? 128 / 255. : 0);
+    EXPECT_EQ(batch.reports[0].click, clicked);
+    const auto raw = session->Updates().at(0).input;
+    ASSERT_TRUE(raw);
+    EXPECT_DOUBLE_EQ(raw->trigger, pulled ? 0 : 128 / 255.);
+    EXPECT_EQ(raw->triggerClick, !clicked);
+  }
+}
+
 TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   auto session = Session::Create();
   auto* input = dynamic_cast<IInputSink*>(session.get());

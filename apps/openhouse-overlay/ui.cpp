@@ -289,7 +289,8 @@ void Ui::Poll(double now, bool hidden) {
     else Toast(TR("No reply. Check the saved status."), true);
   }
   for (const auto& r : replies) {
-    if (r.id == fingerHeartbeat_) continue;
+    const auto it = pending_.find(r.id);
+    if (!viewer::IsPendingReply(r.id, fingerPending_, it != pending_.end())) continue;
     if (r.id == fingerPending_) {
       fingerPending_ = 0;
       if (!r.ok) {
@@ -310,11 +311,10 @@ void Ui::Poll(double now, bool hidden) {
       }
       continue;
     }
-    const auto it = pending_.find(r.id);
-    const std::string what = it == pending_.end() ? "command" : it->second;
-    if (it != pending_.end()) pending_.erase(it);
+    const auto& what = it->second;
     if (r.ok) Toast(what);
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
+    pending_.erase(it);
   }
   if (fingerGuide_.CancelOnExit(hidden || !fingerPage_, !fingerSerial_.empty(), fingerPending_ != 0))
     FingerCommand("cancel");
@@ -2661,7 +2661,6 @@ void Ui::FingerCommand(const char* action, int step) {
   if (std::string_view(action) == "preview") fingerGuide_.previewRequested = true;
   if (!id) { fingerSerial_.clear(); Toast(TR("Not connected"), true); return; }
   if (std::string_view(action) == "keepAlive") {
-    fingerHeartbeat_ = id;
     fingerAlive_ = now_;
   } else {
     fingerPending_ = id;

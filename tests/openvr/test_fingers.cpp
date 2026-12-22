@@ -427,14 +427,14 @@ TEST(Fingers, DelayedBatchDoesNotExtendHoldOrRefreshRawMeters) {
   setup.serial = "A";
   setup.client = 1;
   setup.hold.Begin(0);
-  for (int i = 0; i < 4; ++i) source.pending.Push({}, i+1, .3 + i*.02);
+  for (int i = 0; i < 4; ++i) source.pending.Push({}, {}, i+1, .3 + i*.02);
   setup.Poll(source, .36, .36, {}, frame);
-  source.pending.Push({}, 5, .4);
+  source.pending.Push({}, {}, 5, .4);
   setup.Poll(source, .95, .95, {}, frame);
   EXPECT_EQ(setup.hold.count, 5u);
   EXPECT_TRUE(setup.hold.measuring);
   EXPECT_FALSE(setup.Status("A", .95, false, false).contains("raw"));
-  source.pending.Push({}, 6, .81);
+  source.pending.Push({}, {}, 6, .81);
   setup.Poll(source, 1, 1, {}, frame);
   EXPECT_EQ(setup.hold.step, 1);
 }
@@ -735,6 +735,18 @@ TEST(Fingers, OverlayStateAndCommandRecovery) {
   guide.previewRequested = true;
   EXPECT_TRUE(guide.KeepAfterRejection("preview", 18, 18));
   EXPECT_FALSE(guide.previewRequested);
+}
+
+TEST(Fingers, IgnoreRepliesAfterTimeoutOrCompletion) {
+  using openhouse::viewer::IsPendingReply;
+  uint64_t pending = 41;
+  EXPECT_TRUE(IsPendingReply(41, pending, false));
+  EXPECT_FALSE(IsPendingReply(40, pending, false));  // heartbeat
+  pending = 0;  // save or reset timed out, or its first reply was handled
+  EXPECT_FALSE(IsPendingReply(41, pending, false));
+  EXPECT_FALSE(IsPendingReply(0, pending, false));
+  EXPECT_FALSE(IsPendingReply(41, 42, false));
+  EXPECT_TRUE(IsPendingReply(43, 42, true));  // another pending command
 }
 
 TEST(Fingers, FailedSaveKeepsErrorUntilDraftConfirmedActive) {

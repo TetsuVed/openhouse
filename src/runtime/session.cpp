@@ -393,6 +393,7 @@ class SessionImpl final : public Session, public InputSinkBase,
     bool haveClock = false;
     bool attached = false;
     uint64_t fingerEpoch = 0;
+    FingerTrigger fingerTrigger;
     bool indexFingers = false, identityConfirmed = true, haveFingers = false;
     // Preinitialized and never attached yet: reported connected (uninitialized) so hosts
     // that only take devices at startup (Monado) keep it. Cleared on the first attach.
@@ -1002,6 +1003,7 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.info.batteryPercent.reset();
     d.info.charging = false;
     d.input.reset();
+    d.fingerTrigger = {};
     d.info.configJson = config;
     d.info.role = RoleFromConfig(config);
     d.info.controllerType = ControllerTypeFromConfig(config);
@@ -1485,10 +1487,14 @@ void SessionImpl::OnLh2SensorWord(const DeviceId& id, const Lh2SensorWord& word)
 void SessionImpl::ApplyInput(const DeviceId& id, const InputReport& report, std::optional<double> readTime) {
   std::lock_guard lock(mutex_);
   Tick();
-  if (!Enabled(id)) return;
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.input) return;  // no input decoder for this device
   auto& d = found->second;
+  if (d.indexFingers && d.attached && d.identityConfirmed && report.format != InputFormat::Raw) {
+    if (report.hasTrigger) d.fingerTrigger.travel = report.trigger;
+    if (report.hasButtons) d.fingerTrigger.click = report.buttons & 0x01;
+  }
+  if (!Enabled(id)) return;
   const auto previous = d.input->FingerSequence();
   d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
   if (!d.indexFingers || !d.identityConfirmed) return;
@@ -1497,7 +1503,7 @@ void SessionImpl::ApplyInput(const DeviceId& id, const InputReport& report, std:
   if (!fingerSerial_.empty() && id == fingerSerial_) {
     // Trigger-only changes can invalidate a hold, but never count as samples.
     if (sequence != previous || report.hasTrigger || report.hasButtons)
-      fingers_.Push(d.input->State(), sequence != previous ? sequence : 0, readTime.value_or(now_));
+      fingers_.Push(d.input->State(), d.fingerTrigger, sequence != previous ? sequence : 0, readTime.value_or(now_));
   }
 }
 

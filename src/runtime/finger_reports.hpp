@@ -13,15 +13,21 @@ struct FingerReport {
   bool click, triggerTouch, a, b, stick, pad, system;
 };
 
+// Wireless trigger changes can arrive separately from A1 while public inputs are disabled.
+struct FingerTrigger {
+  uint8_t travel = 0;
+  bool click = false;
+};
+
 struct FingerBatch {
   std::array<FingerReport, 64> reports;
   size_t count = 0;
   bool overflow = false;
 
-  void Push(const ControllerInput& s, uint64_t sequence, double time) {
+  void Push(const ControllerInput& s, FingerTrigger trigger, uint64_t sequence, double time) {
     if (count == reports.size()) { overflow = true; return; }
     reports[count++] = {sequence, time, {s.fingerIndex, s.fingerMiddle, s.fingerRing, s.fingerPinky},
-                        s.trigger, s.gripForce, s.triggerClick, s.triggerTouch, s.aTouch, s.bTouch,
+                        trigger.travel / 255.0, s.gripForce, trigger.click, s.triggerTouch, s.aTouch, s.bTouch,
                         s.thumbstickTouch, s.trackpadTouch, s.systemTouch};
   }
 };
