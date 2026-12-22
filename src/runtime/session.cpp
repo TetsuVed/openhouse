@@ -963,7 +963,7 @@ void SessionImpl::OnDeviceAttached(const DeviceId& id, const std::string& config
   auto& d = devices_[id];
   const bool wasAttached = d.attached;
   const std::string config = configJson.empty() ? d.info.configJson : configJson;
-  if (!wasAttached || (!config.empty() && d.info.configJson != config)) InvalidateFingers(d);
+  if (!Live(d) || (!config.empty() && d.info.configJson != config)) InvalidateFingers(d);
   d.attached = true;
   d.preinitConnected = false;
   d.info.serial = id;

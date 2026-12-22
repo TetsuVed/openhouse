@@ -588,6 +588,50 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   fs::remove_all(dir);
 }
 
+TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
+  auto session = Session::Create();
+  auto* input = dynamic_cast<IInputSink*>(session.get());
+  auto* source = dynamic_cast<FingerSource*>(session.get());
+  ASSERT_TRUE(input && source);
+  const std::string id = "LHR-INDEX";
+  auto model = nlohmann::json::parse(kTestTrackerConfig);
+  model["device_class"] = "controller";
+  model["model_number"] = "Knuckles Right";
+  const auto config = model.dump();
+  InputReport a1;
+  a1.hasExtended = true;
+  a1.extended[0] = 0xa1;
+  input->OnDeviceAttached(id, config);
+  input->OnInput(id, a1);
+  const auto live = source->Fingers(id);
+  ASSERT_TRUE(source->SelectFingers(id, live.epoch));
+  input->OnInput(id, a1);
+  input->OnDeviceAttached(id, config);
+  EXPECT_EQ(source->Fingers(id), live);
+  FingerBatch batch;
+  ASSERT_TRUE(source->TakeFingers(id, batch));
+  EXPECT_EQ(batch.count, 1u);
+
+  // The radio goes quiet without a detach, then the same controller appears on USB.
+  input->OnInput(id, a1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(1010));
+  input->OnDeviceAttached(id, config);
+  const auto wired = source->Fingers(id);
+  EXPECT_TRUE(wired.attached);
+  EXPECT_NE(wired.epoch, live.epoch);
+  EXPECT_FALSE(wired.ready);
+  EXPECT_FALSE(source->TakeFingers(id, batch));
+  EXPECT_FALSE(source->SelectFingers(id, wired.epoch));
+  InputReport button;
+  button.hasButtons = true;
+  input->OnInput(id, button);
+  EXPECT_FALSE(source->Fingers(id).ready);
+  input->OnInput(id, a1);
+  EXPECT_TRUE(source->Fingers(id).ready);
+  EXPECT_FALSE(source->SelectFingers(id, live.epoch));
+  EXPECT_TRUE(source->SelectFingers(id, wired.epoch));
+}
+
 #ifdef LH_TEST_USB
 TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
   auto session = Session::Create();
