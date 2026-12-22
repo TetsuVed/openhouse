@@ -101,18 +101,22 @@ class Ui {
   void Map();
   void SettingsPage();
   void FingerTracking();
+  void FingerSteps(const viewer::FingerState* active, bool enabled, bool stale);
   void FingerCommand(const char* action, int step = -1);
   struct HandView {
     std::string serial;
-    uint64_t sequence = 0;
+    uint64_t sequence = 0, generation = 0, epoch = 0, connection = 0;
+    bool preview = false;
     double received = 0;
     viewer::FingerState::Joints from{}, to{};
   } hands_[2];
   bool fingerPage_ = false;
   std::string fingerSerial_, fingerAction_;
   uint64_t fingerGeneration_ = 0, fingerPending_ = 0, fingerHeartbeat_ = 0;
-  int fingerStep_ = -1;
-  double fingerCue_ = 0, fingerSent_ = 0, fingerAlive_ = 0;
+  viewer::FingerGuide fingerGuide_;
+  viewer::FingerReset fingerReset_;
+  void ConfirmFingerReset(bool valid = false, bool open = false);
+  double fingerSent_ = 0, fingerAlive_ = 0;
   void Debug();
   void About();
   void StatusBar();
