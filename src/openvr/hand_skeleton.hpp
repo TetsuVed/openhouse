@@ -53,7 +53,7 @@ class HandSkeleton {
   }
   void ResetFingers() { state_.splayEstimationSolver = {}; }
   void SetProfile(std::optional<FingerProfile> profile) {
-    if (profile != profile_) ResetFingers();
+    if (profile != profile_) state_.splayEstimationSolver.ResetMapping();
     profile_ = profile;
   }
   bool Personalized() const { return experimental_ && profile_.has_value(); }
@@ -63,7 +63,10 @@ class HandSkeleton {
   float SplayScale() const { return splayScale_; }
   // The current splay of index..pinky (rad, toward the pinky side) and each finger's filtered curl.
   float Splay(int finger) const { return state_.splayEstimation.splay[std::clamp(finger, 0, 3)]; }
-  float FilteredCurl(int finger) const { return state_.splayEstimation.curl[std::clamp(finger, 0, 3)]; }
+  float FilteredCurl(int finger) const {
+    int i = std::clamp(finger, 0, 3);
+    return experimental_ ? state_.splayEstimation.curl[i] : std::clamp(state_.curl[i], 0.f, 1.f);
+  }
   float InferredFanWidth() const { return state_.splayEstimation.fanRatio; }
   float OpenHandCueWeight() const { return state_.splayEstimation.openCueWeight; }
   float JointCurl(int finger,int joint) const { return state_.splayEstimation.jointCurl[std::clamp(finger,0,3)][std::clamp(joint,0,2)]; }
