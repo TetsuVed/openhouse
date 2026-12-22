@@ -1365,6 +1365,53 @@ TEST(HandSkeletonTest, ExperimentalFingersSplay) {
     }
 }
 
+// Check both hands against the SteamVR pose library, when LH_HAND_POSES is set.
+TEST(HandSkeletonTest, IndexSplayEstimationBothHandsAndFallback) {
+  const char* file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP() << "set LH_HAND_POSES to the installed SteamVR glove pose GLB";
+  lh::openvr::HandSkeleton left, right, baseline;
+  std::string error;
+  ASSERT_TRUE(left.Load(file, true, &error)) << error;
+  ASSERT_TRUE(right.Load(file, false, &error)) << error;
+  ASSERT_TRUE(baseline.Load(file, false, &error)) << error;
+  left.SetExperimental(true);
+  right.SetExperimental(true);
+  lh::ControllerInput input;
+  for (int k = 0; k < 100; ++k) {
+    left.Update(input, 0.01); right.Update(input, 0.01); baseline.Update(input, 0.01);
+  }
+  EXPECT_LT(right.Splay(0), -0.1f);
+  EXPECT_GT(right.Splay(3), 0.1f);
+  for (bool with : {true,false}) {
+    const auto r = right.Current(with), l = left.Current(with);
+    const auto gr = Globals(r), gl = Globals(l);
+    for (int i = 0; i < 26; ++i) {
+      EXPECT_NEAR(gl[i].translation().x(), -gr[i].translation().x(), 1e-4) << i;
+      EXPECT_NEAR(gl[i].translation().y(), gr[i].translation().y(), 1e-4) << i;
+      EXPECT_NEAR(gl[i].translation().z(), gr[i].translation().z(), 1e-4) << i;
+    }
+    for (int f = 0; f < 5; ++f) {
+      const int tip = f == 0 ? 5 : 10 + (f-1)*5;
+      EXPECT_LT((Eigen::Vector3f(r[26+f].position.v)-gr[tip].translation()).norm(),1e-5);
+    }
+  }
+  right.SetSplayScale(0);
+  right.Update(input,0.01);
+  for (int f=0;f<4;++f) EXPECT_FLOAT_EQ(right.Splay(f),0);
+  right.SetExperimental(false);
+  right.Update(input,0.01); baseline.Update(input,0.01);
+  for (bool with : {true,false}) {
+    const auto r=right.Current(with), b=baseline.Current(with);
+    for (int i=0;i<31;++i) {
+      EXPECT_NEAR(r[i].orientation.w,b[i].orientation.w,1e-6);
+      EXPECT_NEAR(r[i].orientation.x,b[i].orientation.x,1e-6);
+      EXPECT_NEAR(r[i].orientation.y,b[i].orientation.y,1e-6);
+      EXPECT_NEAR(r[i].orientation.z,b[i].orientation.z,1e-6);
+      for (int k=0;k<4;++k) EXPECT_NEAR(r[i].position.v[k],b[i].position.v[k],1e-6);
+    }
+  }
+}
+
 // settings.json "lostGraceMs": a lost controller or tracker stays valid on SteamVR that long (a wand
 // that reacquires in 46 ms no longer blinks out), then is hidden; with 0 (the default) at once.
 // Elsewhere, with "hideLostDevices" off, and the headset, it is always held.

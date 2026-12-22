@@ -525,6 +525,16 @@ endif()
 if(LH_BUILD_TESTS)
   enable_testing()
   find_package(GTest REQUIRED)
+  # Test the Index finger solver without a headset.
+  add_executable(lh_index_splay_estimation_test
+    tests/standalone/index_splay_estimation_test.cpp src/runtime/index_input.cpp
+    src/transport/usb/report_parser.cpp src/transport/usb/wireless_decoder.cpp
+    src/runtime/log_level.cpp)
+  target_include_directories(lh_index_splay_estimation_test PRIVATE include src)
+  add_test(NAME index_splay_estimation COMMAND lh_index_splay_estimation_test)
+  add_executable(lh_index_splay_estimation_biomech4_test tests/standalone/index_splay_estimation_biomech4_test.cpp)
+  target_include_directories(lh_index_splay_estimation_biomech4_test PRIVATE include src)
+  add_test(NAME index_splay_estimation_biomech4 COMMAND lh_index_splay_estimation_biomech4_test)
   add_executable(lh_unit_tests
     tests/unit/test_platform.cpp
     tests/unit/test_version.cpp

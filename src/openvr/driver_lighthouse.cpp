@@ -1264,6 +1264,36 @@ class Device : public ITrackedDeviceServerDriver {
       // A wand has no finger sensors: always the stock hand.
       skeleton->SetExperimental(g_experimentalFingers && info_.controllerType == lh::ControllerType::Index);
       skeleton->Update(in, dt);
+      // Record finger inputs and estimates at up to 20 Hz, only during a recording.
+      if (skeleton == &skeleton_ && skeleton->Experimental() && g_recorder.On() &&
+          (now < lastFingerDiagnostic_ || now-lastFingerDiagnostic_ >= 0.05)) {
+        lastFingerDiagnostic_ = now;
+        using lh::openvr::index_splay_estimation::SafeUnit;
+        char text[1280];
+        std::snprintf(text, sizeof text,
+            "{\"t\":%.6f,\"fingerSolver\":\"biomech4-fineclose\",\"hand\":\"%s\","
+            "\"proximity\":[%.5f,%.5f,%.5f,%.5f],\"curl\":[%.6f,%.6f,%.6f,%.6f],"
+            "\"splayRad\":[%.6f,%.6f,%.6f,%.6f],\"fanWidth\":%.6f,\"openCueWeight\":%.6f,"
+            "\"jointCurl\":[[%.6f,%.6f,%.6f],[%.6f,%.6f,%.6f],[%.6f,%.6f,%.6f],[%.6f,%.6f,%.6f]],"
+            "\"indexApproach\":%.6f,\"neighborTargetRad\":[%.6f,%.6f,%.6f,%.6f],"
+            "\"splayTargetRad\":[%.6f,%.6f,%.6f,%.6f],"
+            "\"trigger\":%.5f,\"triggerTouch\":%s,\"gripForce\":%.5f}",
+            now, info_.controllerRole == "left_hand" ? "left" : info_.controllerRole == "right_hand" ? "right" : "unknown",
+            SafeUnit(in.fingerIndex), SafeUnit(in.fingerMiddle), SafeUnit(in.fingerRing), SafeUnit(in.fingerPinky),
+            skeleton->FilteredCurl(0), skeleton->FilteredCurl(1), skeleton->FilteredCurl(2), skeleton->FilteredCurl(3),
+            skeleton->Splay(0), skeleton->Splay(1), skeleton->Splay(2), skeleton->Splay(3),
+            skeleton->InferredFanWidth(), skeleton->OpenHandCueWeight(),
+            skeleton->JointCurl(0,0), skeleton->JointCurl(0,1), skeleton->JointCurl(0,2),
+            skeleton->JointCurl(1,0), skeleton->JointCurl(1,1), skeleton->JointCurl(1,2),
+            skeleton->JointCurl(2,0), skeleton->JointCurl(2,1), skeleton->JointCurl(2,2),
+            skeleton->JointCurl(3,0), skeleton->JointCurl(3,1), skeleton->JointCurl(3,2),
+            skeleton->IndexApproach(),
+            skeleton->NeighborTarget(0), skeleton->NeighborTarget(1), skeleton->NeighborTarget(2), skeleton->NeighborTarget(3),
+            skeleton->SplayTarget(0), skeleton->SplayTarget(1), skeleton->SplayTarget(2), skeleton->SplayTarget(3), SafeUnit(in.trigger),
+            in.triggerTouch ? "true" : "false", SafeUnit(in.gripForce));
+        g_recorder.Line(text);
+      }
+      if (!g_recorder.On()) lastFingerDiagnostic_ = -1e300;
       for (bool withController : {true, false}) {
         const auto bones = skeleton->Current(withController);
         VRDriverInput()->UpdateSkeletonComponent(
@@ -1392,6 +1422,7 @@ class Device : public ITrackedDeviceServerDriver {
   std::vector<MappedInput> mappedInputs_;
   double lastInputTime_ = -1;
   double lastSkeletonSent_ = -1e300;
+  double lastFingerDiagnostic_ = -1e300;
   lh::ControllerInput skeletonInput_;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
   lh::openvr::HandSkeleton skeleton_;
