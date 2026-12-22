@@ -10,6 +10,7 @@ namespace openhouse::viewer {
 struct FingerState {
   using Joints = std::array<std::array<float, 3>, 25>;
   uint64_t generation = 0, sequence = 0, epoch = 0;
+  std::optional<bool> left;
   bool attached = false, previewPending = false;
   bool busy = false, saved = false, fileError = false, measuring = false, preview = false, haveRaw = false;
   int step = -1, failed = -1, neighbours = 0, count = 0;
@@ -17,6 +18,14 @@ struct FingerState {
   std::string error, mode;
   std::array<float, 4> raw{}, curl{}, splay{};
   Joints joints{};
+
+  bool Left(std::string_view role) const { return left.value_or(role == "left_hand"); }
+
+  bool Ended(uint64_t expected, double stateAge, bool pending) const {
+    // A start or retry reply can precede the first status for its new generation.
+    return !pending && stateAge >= 0 && stateAge <= .25 &&
+           (generation > expected || (generation == expected && step < 0));
+  }
 
   bool Stale(double stateAge) const {
     return !std::isfinite(stateAge) || stateAge < 0 || stateAge + age > .25;
@@ -41,6 +50,7 @@ struct FingerState {
         if (!j.at("epoch").is_number_unsigned()) return {};
         j.at("epoch").get_to(f.epoch);
       }
+      if (j.contains("left")) f.left = j.at("left").get<bool>();
       f.attached = j.value("attached", true);
       j.at("saved").get_to(f.saved);
       j.at("fileError").get_to(f.fileError);

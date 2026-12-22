@@ -280,22 +280,30 @@ void Ui::Poll(double now) {
   CheckInterference(client_.Current());
   CheckBaseWaking(client_.Current());
   CheckUsbFailsafe(client_.Current());
-  if (fingerPending_ && now - fingerSent_ > 3) {
+  const auto replies = client_.TakeReplies();
+  if (fingerPending_ && now - fingerSent_ > 3 &&
+      std::none_of(replies.begin(), replies.end(), [&](const auto& r) { return r.id == fingerPending_; })) {
     fingerPending_ = 0;
     fingerSerial_.clear();
-    Toast(TR("No reply. Check the saved status."), true);
+    if (fingerAction_ == "cancel") FingerInterrupted();
+    else Toast(TR("No reply. Check the saved status."), true);
   }
-  for (const auto& r : client_.TakeReplies()) {
+  for (const auto& r : replies) {
     if (r.id == fingerHeartbeat_) continue;
     if (r.id == fingerPending_) {
       fingerPending_ = 0;
       if (!r.ok) {
+        if (fingerAction_ == "cancel") {
+          fingerSerial_.clear();
+          FingerInterrupted();
+          continue;
+        }
         Toast(TR("Calibration failed. Check the connection and profile file."), true);
         if (!fingerGuide_.KeepAfterRejection(fingerAction_, now)) fingerSerial_.clear();
       } else if (fingerAction_ == "start" || fingerAction_ == "retry") {
         ++fingerGeneration_;
         fingerGuide_ = {};
-        fingerAlive_ = now;
+        fingerSent_ = fingerAlive_ = now;
       } else if (fingerAction_ == "save" || fingerAction_ == "reset" || fingerAction_ == "cancel") {
         if (fingerAction_ != "cancel") Toast(fingerAction_ == NOTR("save") ? TR("Calibration saved") : TR("Calibration reset"));
         fingerSerial_.clear();
@@ -2649,7 +2657,7 @@ void Ui::EstimationSetup() {
 
 void Ui::FingerCommand(const char* action, int step) {
   const uint64_t id = client_.SendCommand(json{{"cmd", "fingerCalibration"}, {"serial", fingerSerial_},
-      {"action", action}, {"generation", fingerGeneration_}, {"step", step}}.dump());
+      {"action", action}, {"generation", fingerGeneration_}, {"epoch", fingerEpoch_}, {"step", step}}.dump());
   if (std::string_view(action) == "capture") fingerGuide_.cue = 0;
   if (std::string_view(action) == "preview") fingerGuide_.previewRequested = true;
   if (!id) { fingerSerial_.clear(); Toast(TR("Not connected"), true); return; }
@@ -2713,7 +2721,7 @@ void Ui::FingerTracking() {
   ImGui::TextWrapped("%s", TR("Free hand. Finger spread is estimated from controller sensors."));
   const double age = HostClockSeconds() - state.time;
   const viewer::FingerState* active = nullptr;
-  bool stale = false, resetValid = false, openReset = false;
+  bool stale = false, ended = false, resetValid = false, openReset = false;
   const auto connection = client_.ConnectionGeneration();
   if (ImGui::BeginTable("hands", 2, ImGuiTableFlags_BordersInnerV)) {
     for (int side = 0; side < 2; ++side) {
@@ -2723,7 +2731,7 @@ void Ui::FingerTracking() {
       const Device* selected = nullptr;
       int choices = 0;
       for (const auto& d : state.devices) {
-        if (!d.fingers || !d.fingers->attached || !d.connected || !d.enabled || (d.hand == "left_hand") != (side == 0)) continue;
+        if (!d.fingers || !d.fingers->attached || !d.connected || !d.enabled || d.fingers->Left(d.hand) != (side == 0)) continue;
         ++choices;
         if (!selected || d.serial == hand.serial || d.serial == fingerSerial_) selected = &d;
       }
@@ -2744,7 +2752,7 @@ void Ui::FingerTracking() {
       if (choices > 1 && fingerSerial_.empty()) {
         if (ImGui::BeginCombo("##serial", d.serial.c_str())) {
           for (const auto& other : state.devices)
-            if (other.fingers && other.fingers->attached && other.connected && other.enabled && (other.hand == "left_hand") == (side == 0) &&
+            if (other.fingers && other.fingers->attached && other.connected && other.enabled && other.fingers->Left(other.hand) == (side == 0) &&
                 ImGui::Selectable(other.serial.c_str(), other.serial == d.serial)) {
               hand.serial = other.serial;
             }
@@ -2758,9 +2766,12 @@ void Ui::FingerTracking() {
       hand.generation = f.generation;
       hand.epoch = f.epoch;
       hand.preview = f.preview;
-      if (d.serial == fingerSerial_ && f.generation == fingerGeneration_ && f.step >= 0) {
-        active = &f;
-        stale = old || (!f.sequence && !f.previewPending);
+      if (d.serial == fingerSerial_) {
+        ended = f.Ended(fingerGeneration_, age, fingerPending_ != 0);
+        if (f.generation == fingerGeneration_ && f.step >= 0) {
+          active = &f;
+          stale = old || (!f.sequence && !f.previewPending);
+        }
       }
       if (f.sequence) {
         if (hand.serial != d.serial) hand.sequence = 0;
@@ -2781,6 +2792,7 @@ void Ui::FingerTracking() {
         if (BigButton(f.saved ? TR("Recalibrate") : TR("Calibrate"))) {
           fingerSerial_ = d.serial;
           fingerGeneration_ = f.generation;
+          fingerEpoch_ = f.epoch;
           FingerCommand("start");
         }
         ImGui::EndDisabled();
@@ -2799,6 +2811,10 @@ void Ui::FingerTracking() {
     ImGui::EndTable();
   }
   ConfirmFingerReset(resetValid, openReset);
+  if (ended) {
+    fingerSerial_.clear();
+    return FingerInterrupted();
+  }
   FingerSteps(active, enabled, stale);
 }
 
@@ -2809,9 +2825,14 @@ void Ui::ConfirmFingerReset(bool valid, bool open) {
   if (Confirm(title, lh::i18n::Fmt(TR("Reset %s?"), fingerReset_.serial.c_str()).c_str(), valid)) {
     fingerSerial_ = fingerReset_.serial;
     fingerGeneration_ = fingerReset_.generation;
+    fingerEpoch_ = fingerReset_.epoch;
     FingerCommand("reset");
   }
   if (!valid || !ImGui::IsPopupOpen(title)) fingerReset_ = {};
+}
+
+void Ui::FingerInterrupted() {
+  Toast(TR("Calibration interrupted"), true);
 }
 
 void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale) {
@@ -2819,7 +2840,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   if (!active || !enabled || stale) {
     if (!fingerPending_ && now_ - fingerSent_ > .5) {
       FingerCommand("cancel");
-      Toast(TR("Calibration interrupted"), true);
+      FingerInterrupted();
     }
     return;
   }

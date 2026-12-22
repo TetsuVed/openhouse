@@ -22,7 +22,7 @@ struct FingerSetup {
   using json = nlohmann::json;
   std::string serial;
   uint64_t client = 0, generation = 1;
-  double renewed = 0;
+  double renewed = 0, lastPreview = 0;
   FingerCalibration hold{};
 
   std::future<FingerSnapshot> write;
@@ -41,36 +41,49 @@ struct FingerSetup {
 
   void Cancel(runtime::FingerSource& source) {
     if (write.valid()) claimed->test_and_set();
-    source.SelectFingers({});
+    source.SelectFingers({}, 0);
     serial.clear();
     client = 0;
     hold = {};
     ++generation;
   }
 
-  void Poll(runtime::FingerSource& source, double now, double clock, bool connected) {
+  void Poll(runtime::FingerSource& source, double now, double clock, const FingerFrame& frame) {
     if (!client) return;
+    if (hold.preview) {
+      // Allow a brief handoff, but keepAlive cannot sustain a preview without free-hand output.
+      if (frame.Fresh(now)) lastPreview = frame.time;
+      if (now < lastPreview || now - lastPreview >= .5) return Cancel(source);
+    }
     runtime::FingerBatch batch;
-    if (!connected || clock < renewed || clock - renewed >= 3 || !source.TakeFingers(serial, batch) ||
+    if (clock < renewed || clock - renewed >= 3 || !source.TakeFingers(serial, batch) ||
         batch.overflow || now < hold.last) return Cancel(source);
     for (size_t i = 0; i < batch.count; ++i)
       if (!hold.Receive(batch.reports[i])) return Cancel(source);
     hold.Tick(now);
   }
 
+  static const std::string* CommandSerial(const json& j) {
+    auto it = j.find("serial");
+    return it == j.end() ? nullptr : it->get_ptr<const std::string*>();
+  }
+
   bool Command(const json& j, uint64_t sender, double now, double clock, bool enabled,
                runtime::FingerSource& source, const std::filesystem::path& path, const FingerProfiles& profiles,
-               FingerFrame& frame) {
-    if (!j.contains("generation") || !j.at("generation").is_number_unsigned() || j.at("generation") != generation ||
-        !j.contains("serial") || !j.at("serial").is_string() || !j.contains("action")) return false;
-    const auto& id = j.at("serial").get_ref<const std::string&>();
+               FingerFrame& frame, const runtime::FingerConnection& connection) {
+    const auto* name = CommandSerial(j);
+    if (!name || name->empty() || !j.contains("generation") || !j.at("generation").is_number_unsigned() ||
+        j.at("generation") != generation || !j.contains("action")) return false;
+    const auto& id = *name;
     const auto& action = j.at("action");
-    if (id.empty() || !sender || (write.valid() && action != "keepAlive" && action != "cancel")) return false;
+    if (!sender || (write.valid() && action != "keepAlive" && action != "cancel") ||
+        !connection.attached || source.Fingers(id) != connection) return false;
     if (!client) {
-      if (action == "reset" && profiles.count(id) && source.Fingers(id).attached) {
+      if (!j.contains("epoch") || !j.at("epoch").is_number_unsigned() || j.at("epoch") != connection.epoch) return false;
+      if (action == "reset" && profiles.count(id)) {
         Persist(path, {id, profiles.at(id), {}}, sender);
         return true;
-      } else if (action == "start" && enabled && frame.Fresh(now) && source.SelectFingers(id)) {
+      } else if (action == "start" && enabled && frame.Fresh(now) && source.SelectFingers(id, connection.epoch)) {
         serial = id;
         client = sender;
         renewed = clock;
@@ -96,6 +109,7 @@ struct FingerSetup {
       hold.Begin(now);
     } else if (action == "preview" && hold.step == hold.kVerified && !hold.preview) {
       frame.time = -1;
+      lastPreview = now;
       hold.preview = true;
     } else if (action == "save" && hold.preview && frame.Fresh(now)) {
       Persist(path, {serial, ProfileFor(profiles, serial), hold.candidate}, sender);
@@ -116,7 +130,7 @@ struct FingerSetup {
     status["error"] = hold.error;
     status["failedFinger"] = hold.failedFinger;
     status["neighbours"] = hold.neighbours;
-    if (hold.haveRaw) status["raw"] = hold.raw;
+    if (hold.haveRaw && now >= hold.rawTime && now - hold.rawTime <= .25) status["raw"] = hold.raw;
     return status;
   }
 };

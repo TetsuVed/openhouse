@@ -195,12 +195,12 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
     auto it = devices_.find(serial);
     return it == devices_.end() ? FingerConnection{} : Connection(it->second);
   }
-  bool SelectFingers(const std::string& serial) override {
+  bool SelectFingers(const std::string& serial, uint64_t epoch) override {
     std::lock_guard lock(mutex_);
-    ClearSelection();
-    if (serial.empty()) return true;
+    if (serial.empty()) { ClearSelection(); return true; }
     auto it = devices_.find(serial);
-    if (it == devices_.end() || !Connection(it->second).ready) return false;
+    if (it == devices_.end() || it->second.fingerEpoch != epoch || !Connection(it->second).ready) return false;
+    ClearSelection();
     fingerSerial_ = serial;
     return true;
   }

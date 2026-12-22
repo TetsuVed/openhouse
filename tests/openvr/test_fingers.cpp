@@ -142,10 +142,13 @@ TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
 
 struct Source : lh::runtime::FingerSource {
   bool attached = true;
+  uint64_t epoch = 1;
   lh::runtime::FingerBatch pending{};
-  lh::runtime::FingerConnection Fingers(const std::string&) const override { return {1, attached, attached}; }
+  lh::runtime::FingerConnection Fingers(const std::string&) const override { return {epoch, attached, attached}; }
   std::vector<lh::DeviceUpdate> UpdatesWithFingers(std::vector<lh::runtime::FingerConnection>*) const override { return {}; }
-  bool SelectFingers(const std::string&) override { return attached; }
+  bool SelectFingers(const std::string& id, uint64_t expected) override {
+    return id.empty() || (attached && expected == epoch);
+  }
   bool TakeFingers(const std::string&, lh::runtime::FingerBatch& batch) override {
     batch = pending;
     pending.count = 0;
@@ -153,14 +156,108 @@ struct Source : lh::runtime::FingerSource {
   }
 };
 
+TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
+  Source source;
+  FingerSetup setup;
+  FingerProfiles profiles{{"A", profile}};
+  FingerFrame frame{1, 0};
+  auto connection = source.Fingers("A");
+  auto command = [&](const nlohmann::json& request) {
+    return setup.Command(request, 1, 0, 0, true, source, {}, profiles, frame, connection);
+  };
+  nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}};
+  ++source.epoch;
+  for (auto action : {"start", "reset"}) {
+    request["action"] = action;
+    request["epoch"] = connection.epoch;
+    EXPECT_FALSE(command(request));  // Driver snapshot predates reconnect.
+    connection = source.Fingers("A");
+    EXPECT_FALSE(command(request));  // Only the overlay still has the previous attachment.
+    request.erase("epoch");
+    EXPECT_FALSE(command(request));
+    for (const auto& bad : nlohmann::json::array({nullptr, -1, 2.0, true, "2", UINT64_MAX})) {
+      request["epoch"] = bad;
+      EXPECT_FALSE(command(request));
+    }
+    EXPECT_FALSE(setup.write.valid());
+    EXPECT_FALSE(setup.client);
+    ++source.epoch;
+  }
+  connection = source.Fingers("A");
+  request["action"] = "start";
+  request["epoch"] = connection.epoch;
+  ASSERT_TRUE(command(request));
+  request["action"] = "cancel";
+  request["serial"] = nullptr;
+  EXPECT_EQ(FingerSetup::CommandSerial(request), nullptr);
+  EXPECT_FALSE(command(request));
+  request["generation"] = setup.generation;
+  EXPECT_FALSE(command(request));
+  EXPECT_EQ(setup.client, 1u);
+  EXPECT_EQ(setup.serial, "A");
+}
+
+TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
+  for (bool initialSuccess : {false, true}) {
+    Source source;
+    FingerSetup setup;
+    FingerFrame frame{1, 0};
+    auto command = [&](const char* action, double now) {
+      return setup.Command({{"serial","A"},{"action",action},{"epoch",source.epoch},{"generation",setup.generation},
+                            {"step",unsigned(setup.hold.step)}}, 1, now, now, true, source, {}, {}, frame, source.Fingers("A"));
+    };
+    ASSERT_TRUE(command("start", 0));
+    setup.hold.step = 11;
+    ASSERT_TRUE(command("preview", 0));
+    double last = 0;
+    if (initialSuccess) {
+      last = .375;
+      frame.Submit(last, true, true);
+      setup.Poll(source, last, last, frame);
+      ASSERT_EQ(setup.Status("A", last, false, false, frame)["preview"], true);
+    }
+    for (double elapsed : {.125, .375, .5}) {
+      const double now = last + elapsed;
+      frame.Submit(now, true, false);
+      ASSERT_TRUE(command("keepAlive", now));
+      setup.Poll(source, now, now, frame);
+      if (elapsed < .5) EXPECT_EQ(setup.Status("A", now, false, false, frame)["previewPending"], true);
+    }
+    EXPECT_FALSE(setup.client);
+    EXPECT_FALSE(setup.hold.preview);
+    EXPECT_FALSE(command("save", last + .5));
+  }
+}
+
+TEST(Fingers, RawMetersRequireRecentDistinctA1Reports) {
+  FingerSetup setup;
+  setup.serial = "A";
+  setup.client = 1;
+  lh::runtime::FingerReport r{};
+  r.sequence = 1;
+  ASSERT_TRUE(setup.hold.Receive(r));
+  EXPECT_EQ(setup.Status("A", .25, false, false)["raw"].get<FingerValues>(), FingerValues{});
+  r.time = .25;
+  ASSERT_TRUE(setup.hold.Receive(r));  // duplicate
+  r.sequence = 0;
+  r.trigger = .1;
+  r.time = .3;
+  ASSERT_TRUE(setup.hold.Receive(r));
+  EXPECT_FALSE(setup.Status("A", .3, false, false).contains("raw"));
+  r.sequence = 2;
+  ASSERT_TRUE(setup.hold.Receive(r));
+  EXPECT_EQ(setup.Status("A", .3, false, false)["raw"].get<FingerValues>(), FingerValues{});
+}
+
 TEST(Fingers, LeaseAndTransitions) {
   Source source;
   FingerSetup setup;
   FingerProfiles profiles;
   FingerFrame frame{1, 1};
   auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
-    return setup.Command({{"action", action}, {"serial", "A"}, {"generation", generation ? generation : setup.generation},
-                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame);
+    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+                          {"generation", generation ? generation : setup.generation},
+                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"));
   };
   for (int step = 0; step <= 11; ++step) {
     ASSERT_TRUE(command("start"));
@@ -181,19 +278,20 @@ TEST(Fingers, LeaseAndTransitions) {
   setup.hold.step = 1;
   const auto old = setup.generation;
   ASSERT_TRUE(setup.Command({{"action","retry"},{"serial","A"},{"generation",old},{"step",0u}},
-                            1, 1, 1, true, source, {}, profiles, frame));
+                            1, 1, 1, true, source, {}, profiles, frame, source.Fingers("A")));
   EXPECT_EQ(setup.hold.step, 0);
   EXPECT_FALSE(command("capture", 1, old));
   setup.hold.step = 11;
   ASSERT_TRUE(command("preview"));
-  setup.Poll(source, 2, 4, true);
+  frame.Submit(2, true, true);
+  setup.Poll(source, 2, 4, frame);
   EXPECT_FALSE(setup.client);
   EXPECT_FALSE(setup.hold.preview);
   EXPECT_FALSE(command("start"));
   frame.Submit(1, true, true);
   ASSERT_TRUE(command("start"));
   source.attached = false;
-  setup.Poll(source, 2, 2, true);
+  setup.Poll(source, 2, 2, frame);
   EXPECT_FALSE(setup.client);
 }
 
@@ -207,8 +305,9 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   lh::runtime::FingerReport r{};
   FingerFrame frame{1, 0};
   auto command = [&](const char* action) {
-    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"step",unsigned(setup.hold.step)}},
-                         1, r.time, r.time, true, source, path, profiles, frame);
+    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"epoch",source.epoch},
+                          {"step",unsigned(setup.hold.step)}},
+                         1, r.time, r.time, true, source, path, profiles, frame, source.Fingers("B"));
   };
   ASSERT_TRUE(command("start"));
   for (int step = 0; step < 11; ++step) {
@@ -222,7 +321,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
       ++r.sequence;
       source.pending.reports[source.pending.count++] = r;
     }
-    setup.Poll(source, r.time, r.time, true);
+    setup.Poll(source, r.time, r.time, frame);
   }
   frame.Submit(r.time, true, true);
   ASSERT_TRUE(command("preview"));
@@ -265,7 +364,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   frame.Submit(r.time, true, true);
   ASSERT_TRUE(lock.Acquire(std::chrono::milliseconds(100), path));
   ASSERT_TRUE(command("save"));
-  setup.Poll(source, r.time, r.time + 3, true);
+  setup.Poll(source, r.time, r.time + 3, frame);
   lock.Release();
   EXPECT_THROW(setup.write.get(), std::exception);
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
@@ -299,6 +398,23 @@ TEST(Fingers, OverlayStateAndCommandRecovery) {
     }
   }
   auto state = *FingerState::Parse(json);
+  EXPECT_TRUE(state.Left("left_hand"));
+  EXPECT_FALSE(state.Left("right_hand"));
+  for (bool left : {true, false}) {
+    json["left"] = left;
+    auto swapped = FingerState::Parse(json);
+    ASSERT_TRUE(swapped);
+    EXPECT_EQ(swapped->Left(left ? "right_hand" : "left_hand"), left);
+  }
+  EXPECT_FALSE(state.Ended(state.generation, 0, false));
+  auto idle = state;
+  idle.step = -1;
+  EXPECT_FALSE(idle.Ended(idle.generation + 1, 0, false));  // Reply before status.
+  EXPECT_FALSE(idle.Ended(idle.generation, 0, true));      // Status before reply.
+  EXPECT_TRUE(idle.Ended(idle.generation, 0, false));
+  ++idle.generation;
+  EXPECT_TRUE(idle.Ended(state.generation, .05, false));
+  EXPECT_FALSE(idle.Ended(state.generation, .3, false));
   state.age = .125;
   EXPECT_FALSE(state.Stale(.125));
   EXPECT_TRUE(state.Stale(.126));

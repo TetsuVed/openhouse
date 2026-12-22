@@ -646,7 +646,9 @@ class Device : public ITrackedDeviceServerDriver {
     skeleton_.ResetFingers();
     fingerFrame.time = -1;
   }
+  bool SkeletonLeft() const { return info_.controllerRole == "left_hand"; }
   void PublishFingers(nlohmann::json& status, double now) {
+    status["left"] = SkeletonLeft();
     status["attached"] = connection.attached;
     status["epoch"] = connection.epoch;
     if (!FingerConnected() || !connection.ready) return;
@@ -1229,7 +1231,7 @@ class Device : public ITrackedDeviceServerDriver {
         paths.emplace_back(std::string(home) + root + "/drivers/indexcontroller/resources/anims/vr_glove_right_poses.glb");
     }
     const bool wand = info_.controllerType == lh::ControllerType::ViveWand;
-    const bool left = info_.controllerRole == "left_hand";
+    const bool left = SkeletonLeft();
     // A wand's hand is known only once SteamVR picks one (no role hint): both then.
     const bool both = wand && info_.controllerRole != "left_hand" && info_.controllerRole != "right_hand";
     std::string error;
@@ -1724,7 +1726,6 @@ class Provider : public IServerTrackedDeviceProvider {
       std::lock_guard lock(radioMutex_);  // waits for a request being answered
       radioSession_ = nullptr;
     }
-    if (setup_.client) setup_.Cancel(*source_);
     if (session_) session_->Stop();
     step("session");
     session_.reset();
@@ -1897,11 +1898,11 @@ class Provider : public IServerTrackedDeviceProvider {
   void PollFingers(double now) {
     if (!setup_.client) return;
     const auto device = devices_.find(setup_.serial);
-    const bool live = g_experimentalFingers && device != devices_.end() && device->second->FingerConnected()
-                      && g_telemetry.Connected(setup_.client);
+    if (!g_experimentalFingers || device == devices_.end() || !device->second->FingerConnected() ||
+        !g_telemetry.Connected(setup_.client)) return CancelFingers();
     const bool preview = setup_.hold.preview;
-    setup_.Poll(*source_, now, SteadyNow(), live);
-    if (preview && !setup_.client && device != devices_.end())
+    setup_.Poll(*source_, now, SteadyNow(), device->second->fingerFrame);
+    if (preview && !setup_.client)
       device->second->SetProfile(lh::openvr::ProfileFor(profiles_, device->first));
   }
 
@@ -2743,22 +2744,26 @@ class Provider : public IServerTrackedDeviceProvider {
       try {
         std::string error;
         if (j.at("cmd") == "fingerCalibration") {
+          const auto* id = setup_.CommandSerial(j);
+          if (!id || id->empty()) {
+            g_telemetry.Reply(c.client, reply.dump());
+            continue;
+          }
           const auto now = session_->HostNow();
           PollFingers(now);
-          auto id = j.value("serial", "");
-          auto device = devices_.find(id);
+          auto device = devices_.find(*id);
           const bool preview = setup_.hold.preview;
           const bool writing = setup_.write.valid();
           if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
-              source_->Fingers(id) == device->second->connection && g_telemetry.Connected(c.client) &&
+              g_telemetry.Connected(c.client) &&
               setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers, *source_, profilePath_, profiles_,
-                             device->second->fingerFrame)) {
+                             device->second->fingerFrame, device->second->connection)) {
             if (!writing && setup_.write.valid()) {
               fingerReply_ = std::move(reply);
               continue;
             }
             if (preview != setup_.hold.preview)
-              device->second->SetProfile(preview ? lh::openvr::ProfileFor(profiles_, id) : setup_.hold.candidate);
+              device->second->SetProfile(preview ? lh::openvr::ProfileFor(profiles_, *id) : setup_.hold.candidate);
             reply["ok"] = true;
           }
         } else reply["ok"] = RunCommand(j, &error);

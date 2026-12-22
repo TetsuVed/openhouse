@@ -474,7 +474,7 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   ASSERT_EQ(updates.size(), 1u);
   EXPECT_TRUE(updates[0].connected);
   EXPECT_FALSE(connections.at(0).attached);
-  EXPECT_FALSE(source->SelectFingers(a));
+  EXPECT_FALSE(source->SelectFingers(a, source->Fingers(a).epoch));
   input->OnDeviceAttached(a, right);
   input->OnDeviceAttached(b, left);
   EXPECT_TRUE(source->Fingers(a).attached);
@@ -485,11 +485,11 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   zero.extended[0] = 0xa1;
   input->OnInput(a, button);
   EXPECT_FALSE(source->Fingers(a).ready);
-  EXPECT_FALSE(source->SelectFingers(a));
+  EXPECT_FALSE(source->SelectFingers(a, source->Fingers(a).epoch));
   input->OnInput(a, zero);
   ASSERT_TRUE(source->Fingers(a).ready);
   EXPECT_FALSE(source->Fingers(b).ready);
-  ASSERT_TRUE(source->SelectFingers(a));
+  ASSERT_TRUE(source->SelectFingers(a, source->Fingers(a).epoch));
   FingerBatch batch;
   input->OnInput(b, zero);
   input->OnInput(a, zero);
@@ -515,7 +515,9 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   EXPECT_TRUE(source->Fingers(b).ready);
   input->OnInput(a, zero);
   EXPECT_FALSE(source->TakeFingers(a, batch));
-  ASSERT_TRUE(source->SelectFingers(a));
+  EXPECT_FALSE(source->SelectFingers(a, epoch));
+  const auto beforeReconnect = source->Fingers(a).epoch;
+  ASSERT_TRUE(source->SelectFingers(a, beforeReconnect));
   ASSERT_TRUE(source->TakeFingers(a, batch));
   EXPECT_EQ(batch.count, 0u);
 
@@ -525,7 +527,8 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   EXPECT_FALSE(source->Fingers(a).ready);
   EXPECT_FALSE(source->TakeFingers(a, batch));
   input->OnInput(a, zero);
-  ASSERT_TRUE(source->SelectFingers(a));
+  EXPECT_FALSE(source->SelectFingers(a, beforeReconnect));
+  ASSERT_TRUE(source->SelectFingers(a, source->Fingers(a).epoch));
   input->OnDeviceAttached(b, right);
   EXPECT_TRUE(source->TakeFingers(a, batch));
   EXPECT_FALSE(source->Fingers(b).ready);

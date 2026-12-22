@@ -62,8 +62,12 @@ int main(int argc, char** argv) {
       if (input->GetSkeletalSummaryData(hand, vr::VRSummaryType_FromDevice, &summary) != vr::VRInputError_None) { ++errors; continue; }
       vr::EVRSkeletalTrackingLevel level = vr::VRSkeletalTracking_Estimated;
       if (input->GetSkeletalTrackingLevel(hand, &level) != vr::VRInputError_None) { ++errors; continue; }
-      const auto device = system->GetTrackedDeviceIndexForControllerRole(left ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand);
-      if (device >= vr::k_unMaxTrackedDeviceCount || !poses[device].bPoseIsValid) continue;
+      vr::InputOriginInfo_t origin{};
+      if (data.activeOrigin == vr::k_ulInvalidInputValueHandle ||
+          input->GetOriginTrackedDeviceInfo(data.activeOrigin, &origin, sizeof(origin)) != vr::VRInputError_None ||
+          origin.trackedDeviceIndex >= vr::k_unMaxTrackedDeviceCount) { ++errors; continue; }
+      const auto device = origin.trackedDeviceIndex;
+      if (!poses[device].bPoseIsValid) continue;
       const auto& m = poses[device].mDeviceToAbsoluteTracking;
       std::fprintf(out, "{\"t\":%.4f,\"hand\":\"%s\",\"level\":%d,\"pose\":[", t, left ? "left" : "right", int(level));
       for (int r = 0; r < 3; ++r)
