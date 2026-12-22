@@ -661,6 +661,13 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   ASSERT_TRUE(source->TakeFingers(id, batch));
   EXPECT_EQ(batch.count, 1u);
 
+  // Reset is available on a second controller even before its first A1.
+  const std::string other = "LHR-OTHER";
+  input->OnDeviceAttached(other, config);
+  const auto reset = source->Fingers(other);
+  ASSERT_TRUE(reset.attached && !reset.ready);
+  input->OnClockOffset(other, session->HostNow() - 1);
+
   // The radio goes quiet without a detach, then the same controller appears on USB.
   input->OnInput(id, a1);
   std::this_thread::sleep_for(std::chrono::milliseconds(1010));
@@ -679,10 +686,24 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   EXPECT_TRUE(source->Fingers(id).ready);
   EXPECT_FALSE(source->SelectFingers(id, live.epoch));
   EXPECT_TRUE(source->SelectFingers(id, wired.epoch));
+
+  // Delayed IMU packets cannot restore liveness. Recovery invalidates the old Reset epoch once.
+  input->OnImu(other, {.1});
+  input->OnImu(other, {.2});
+  EXPECT_FALSE(source->Fingers(other).attached);
+  EXPECT_EQ(source->Fingers(other).epoch, reset.epoch);
+  input->OnClockOffset(other, session->HostNow() - 2);
+  input->OnImu(other, {2.});
+  const auto recovered = source->Fingers(other);
+  EXPECT_TRUE(recovered.attached && !recovered.ready);
+  EXPECT_NE(recovered.epoch, reset.epoch);
+  input->OnImu(other, {2.001});
+  EXPECT_EQ(source->Fingers(other), recovered);
+  EXPECT_TRUE(source->TakeFingers(id, batch));
 }
 
 #ifdef LH_TEST_USB
-TEST(IndexInput, UnconfirmedTriggerChangesNeedIndependentConfirmedUpdates) {
+TEST(IndexInput, TriggerChangesNeedIndependentConfirmedUpdatesAcrossRadioGaps) {
   auto session = Session::Create();
   auto* input = dynamic_cast<IInputSink*>(session.get());
   auto* delivery = dynamic_cast<usb::InputDelivery*>(session.get());
@@ -732,6 +753,28 @@ TEST(IndexInput, UnconfirmedTriggerChangesNeedIndependentConfirmedUpdates) {
     if (pulled) input->OnInput(id, travel);
     hold(clicked);
     if (clicked) input->OnInput(id, buttons);
+    hold(false);
+  }
+
+  // A held trigger need not send another change when the same serial reconnects.
+  auto pull = travel, click = buttons;
+  pull.trigger = 128;
+  click.buttons = 1;
+  for (const auto& pressed : {pull, click}) {
+    input->OnInput(id, pressed);
+    delivery->OnRadioIdentity(id, false);
+    input->OnDeviceDetached(id);
+    input->OnDeviceAttached(id, config.dump());
+    delivery->OnRadioIdentity(id, true);
+    EXPECT_FALSE(source->Fingers(id).ready);
+    input->OnInput(id, a1);
+    ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+    hold(true);
+    const auto raw = session->Updates().at(0).input;
+    ASSERT_TRUE(raw);
+    EXPECT_EQ(raw->trigger, 0);
+    EXPECT_FALSE(raw->triggerClick);
+    input->OnInput(id, pressed.hasTrigger ? travel : buttons);
     hold(false);
   }
 

@@ -1003,9 +1003,6 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.info.batteryPercent.reset();
     d.info.charging = false;
     d.input.reset();
-    // Reattaching the same serial cannot resolve unconfirmed trigger changes.
-    d.fingerTrigger.travel = 0;
-    d.fingerTrigger.click = false;
     d.info.configJson = config;
     d.info.role = RoleFromConfig(config);
     d.info.controllerType = ControllerTypeFromConfig(config);
@@ -1182,9 +1179,13 @@ void SessionImpl::OnClockOffset(const DeviceId& id, double offset) {
 }
 
 void SessionImpl::Touch(Device& d, double deviceTime) {
-  if (d.haveFingers && now_ - d.lastData >= 1.0) InvalidateFingers(d);
   const double host = d.haveClock ? HostTime(d, deviceTime) : now_;
-  if (host > d.lastData) d.lastData = std::min(host, now_ + 1.0);
+  if (host > d.lastData) {
+    // Reset can target an attached Index even before its first A1.
+    const bool wasOffline = d.indexFingers && !Live(d);
+    d.lastData = std::min(host, now_ + 1.0);
+    if (wasOffline && Live(d)) InvalidateFingers(d);
+  }
 }
 
 void SessionImpl::OnImu(const DeviceId& id, const ImuSample& sample) {
