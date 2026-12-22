@@ -2116,7 +2116,7 @@ class Provider : public IServerTrackedDeviceProvider {
       if (publish) {  // viewers: ~20 Hz is plenty to watch
         lastTelemetry_ = now;
         FinishFingerWrite();
-        const double time = session_->HostNow();
+        const double time = SteadyNowFor(now);
         g_telemetry.PublishState(time, snapshot_, updates, session_->Receivers(),
                                  {roomPublisher_.Settled(), roomPublisher_.Epoch(), lh::openvr::RoomSettle::kMaxSigma,
                                   session_->RoomResets()},
@@ -2144,7 +2144,7 @@ class Provider : public IServerTrackedDeviceProvider {
 
   double SteadyNowFor(double sessionNow) const {
     // Live sessions use the steady clock already; replays run on recorded host time.
-    return session_ && std::getenv("LH_REPLAY") ? sessionNow : SteadyNow();
+    return replay_ ? sessionNow : SteadyNow();
   }
 
   void RegisterNewDevices() {
