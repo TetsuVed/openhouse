@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
-#include "openvr/finger_profiles.hpp"
+#include "openvr/finger_setup.hpp"
+#include "finger_state.hpp"
 #include "openvr/hand_skeleton.hpp"
 
 using namespace lh::openvr;
@@ -92,6 +93,84 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
     hand.SetProfile({});
     hand.Update(in, .01);
     EXPECT_LT(hand.FilteredCurl(1), .8);
+  }
+}
+struct Source : lh::runtime::FingerSource {
+  bool attached = true;
+  bool SelectFingers(const std::string&) override { return attached; }
+  bool TakeFingers(const std::string&, lh::runtime::FingerBatch& batch) override {
+    batch.count = 0;
+    return attached;
+  }
+};
+
+TEST(Fingers, LeaseAndTransitions) {
+  Source source;
+  FingerSetup setup;
+  FingerProfiles profiles;
+  auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
+    return setup.Command({{"action", action}, {"serial", "A"}, {"generation", generation ? generation : setup.generation},
+                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles);
+  };
+  for (int step = 0; step <= 11; ++step) {
+    ASSERT_TRUE(command("start"));
+    EXPECT_FALSE(command("start", 2));
+    EXPECT_FALSE(command("capture", 2));
+    EXPECT_FALSE(command("preview"));
+    EXPECT_FALSE(command("save"));
+    EXPECT_FALSE(command("cancel", 1, setup.generation-1));
+    setup.hold.step = step;
+    EXPECT_TRUE(command("cancel"));
+    EXPECT_FALSE(setup.client);
+  }
+  ASSERT_TRUE(command("start"));
+  ASSERT_TRUE(command("capture"));
+  EXPECT_FALSE(command("capture"));
+  EXPECT_TRUE(command("retry"));
+  EXPECT_FALSE(setup.hold.measuring);
+  setup.hold.step = 11;
+  ASSERT_TRUE(command("preview"));
+  setup.Poll(source, 2, 4, true);
+  EXPECT_FALSE(setup.client);
+  EXPECT_FALSE(setup.hold.preview);
+  ASSERT_TRUE(command("start"));
+  source.attached = false;
+  setup.Poll(source, 2, 2, true);
+  EXPECT_FALSE(setup.client);
+}
+
+TEST(Fingers, TelemetryGeometryAndMalformedFrames) {
+  using openhouse::viewer::FingerState;
+  EXPECT_FALSE(FingerState::Parse({}));
+  const auto file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP();
+  FingerSetup setup;
+  auto status = setup.Status("A", 0, false, false);
+  EXPECT_EQ(FingerState::Parse(status)->sequence, 0u);
+  for (bool left : {true, false}) {
+    HandSkeleton hand;
+    std::string error;
+    ASSERT_TRUE(hand.Load(file, left, &error));
+    hand.SetExperimental(true);
+    lh::ControllerInput in;
+    in.trigger = .6;
+    in.aTouch = true;
+    hand.Update(in, .01);
+    HandSkeleton::Joints joints;
+    auto bones = hand.Current(false, &joints);
+    auto& frame = status["frame"];
+    frame = {{"sequence", 1u}, {"age", .05}, {"mode", "experimental"}, {"curl", FingerValues{}},
+             {"splay", FingerValues{}}, {"joints", joints}};
+    auto decoded = FingerState::Parse(nlohmann::json::parse(status.dump()));
+    ASSERT_TRUE(decoded);
+    for (int i = 0; i < 5; ++i)
+      for (int k = 0; k < 3; ++k)
+        EXPECT_NEAR(decoded->joints[4+5*i][k], bones[26+i].position.v[k] - bones[1].position.v[k], 1e-6);
+    frame["joints"][0] = {1, 2};
+    EXPECT_FALSE(FingerState::Parse(status));
+    frame["joints"] = joints;
+    frame["curl"][0] = nullptr;
+    EXPECT_FALSE(FingerState::Parse(status));
   }
 }
 }  // namespace

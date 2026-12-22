@@ -52,7 +52,7 @@ extern char** environ;
 #endif
 
 #include "device_abi.hpp"
-#include "finger_profiles.hpp"
+#include "finger_setup.hpp"
 #include "pairing_mailbox.hpp"
 #include "stock_hmd.hpp"
 #include "watchdog.hpp"
@@ -634,6 +634,20 @@ class Device : public ITrackedDeviceServerDriver {
 
   void SetProfile(std::optional<lh::openvr::FingerProfile> profile) { skeleton_.SetProfile(profile); }
 
+  bool FingerConnected() const { return Active() && connectedProps_ && info_.role == lh::DeviceRole::Controller &&
+                                      info_.controllerType == lh::ControllerType::Index; }
+  void ResetFingerFrame() {
+    skeleton_.ResetFingers();
+    fingerTime_ = -1;
+  }
+  void PublishFingers(nlohmann::json& status, double now) {
+    if (!FingerConnected()) return;
+    wantJoints_ = true;
+    if (fingerTime_ < 0 || now < fingerTime_) return;
+    status["frame"] = {{"sequence", fingerSequence_}, {"age", now - fingerTime_}, {"mode", fingerMode_},
+                       {"joints", joints_}, {"curl", fingerCurl_}, {"splay", fingerSplay_}};
+  }
+
   // Tracked devices: called from the driver thread with the latest liblh data.
   void Update(const lh::DeviceUpdate& u, double now) {
     if (!Active()) return;
@@ -686,7 +700,7 @@ class Device : public ITrackedDeviceServerDriver {
     }
     if (p.deviceIsConnected != connectedProps_) {
       if (info_.role == lh::DeviceRole::Controller && info_.controllerType == lh::ControllerType::Index)
-        skeleton_.ResetFingers();
+        ResetFingerFrame();
       connectedProps_ = p.deviceIsConnected;
       SetConnectedProperties(connectedProps_);
     }
@@ -1300,10 +1314,21 @@ class Device : public ITrackedDeviceServerDriver {
       }
       if (!g_recorder.On()) lastFingerDiagnostic_ = -1e300;
       for (bool withController : {true, false}) {
-        const auto bones = skeleton->Current(withController);
-        VRDriverInput()->UpdateSkeletonComponent(
+        const bool capture = wantJoints_ && !withController && skeleton == &skeleton_;
+        const auto bones = skeleton->Current(withController, capture ? &joints_ : nullptr);
+        const auto result = VRDriverInput()->UpdateSkeletonComponent(
             handle, withController ? VRSkeletalMotionRange_WithController : VRSkeletalMotionRange_WithoutController,
             bones.data(), uint32_t(bones.size()));
+        if (capture) {
+          wantJoints_ = false;
+          fingerTime_ = result == VRInputError_None ? now : -1;
+          ++fingerSequence_;
+          fingerMode_ = skeleton->Personalized() ? "calibrated" : skeleton->Experimental() ? "experimental" : "disabled";
+          for (int i = 0; i < 4; ++i) {
+            fingerCurl_[i] = skeleton->Experimental() ? skeleton->FilteredCurl(i) : 0;
+            fingerSplay_[i] = skeleton->Experimental() ? skeleton->Splay(i) : 0;
+          }
+        }
       }
     }
   }
@@ -1430,6 +1455,12 @@ class Device : public ITrackedDeviceServerDriver {
   double lastFingerDiagnostic_ = -1e300;
   lh::ControllerInput skeletonInput_;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
+  bool wantJoints_ = false;
+  uint64_t fingerSequence_ = 0;
+  double fingerTime_ = -1;
+  const char* fingerMode_ = "disabled";
+  lh::openvr::HandSkeleton::Joints joints_{};
+  std::array<float, 4> fingerCurl_{}, fingerSplay_{};
   lh::openvr::HandSkeleton skeleton_;
   VRInputComponentHandle_t skeletonHandle_ = 0;
   // A wand with no hand yet: the other hand's skeleton too (SteamVR uses the one for the hand it takes).
@@ -1845,7 +1876,30 @@ class Provider : public IServerTrackedDeviceProvider {
   lh::openvr::FingerProfiles profiles_;
   bool profileError_ = false;
 
+  lh::openvr::FingerSetup setup_;
+  lh::runtime::FingerSource* source_ = nullptr;
+
+  void ApplyProfile(const std::string& id) {
+    auto device = devices_.find(id);
+    if (device == devices_.end()) return;
+    if (setup_.serial == id && setup_.hold.preview) device->second->SetProfile(setup_.hold.candidate);
+    else if (auto it = profiles_.find(id); it != profiles_.end()) device->second->SetProfile(it->second);
+    else device->second->SetProfile({});
+  }
+
+  void PollFingers(double now) {
+    if (!setup_.client) return;
+    const auto id = setup_.serial;
+    const auto device = devices_.find(id);
+    const bool live = g_experimentalFingers && device != devices_.end() && device->second->FingerConnected()
+                      && g_telemetry.Connected(setup_.client);
+    setup_.Poll(*source_, now, SteadyNow(), live);
+    if (!setup_.client) ApplyProfile(id);
+  }
+
   void Main() {
+    source_ = dynamic_cast<lh::runtime::FingerSource*>(session_.get());
+    setup_ = {};
     try {
       profiles_ = lh::openvr::ReadFingerProfiles(ProfilePath());
       profileError_ = false;
@@ -1857,6 +1911,9 @@ class Provider : public IServerTrackedDeviceProvider {
     while (!stop_) {
       const double now = session_->HostNow();
       for (auto& e : session_->PollEvents()) {
+        if (e.type == lh::SessionEventType::DeviceActivated || e.type == lh::SessionEventType::DeviceDisconnected) {
+          if (auto d = devices_.find(e.serial); d != devices_.end()) d->second->ResetFingerFrame();
+        }
         Log(e.level, e.text, e.serial, now);
         if (g_recorder.On()) {
           char t[32];
@@ -2031,10 +2088,15 @@ class Provider : public IServerTrackedDeviceProvider {
       FollowBodySetup(now);
       if (now - lastTelemetry_ >= 0.05) {  // viewers: ~20 Hz is plenty to watch
         lastTelemetry_ = now;
+        PollFingers(now);
         g_telemetry.PublishState(now, snapshot_, updates, session_->Receivers(),
                                  {roomPublisher_.Settled(), roomPublisher_.Epoch(), lh::openvr::RoomSettle::kMaxSigma,
                                   session_->RoomResets()},
-                                 session_->DoormanDongles());
+                                 session_->DoormanDongles(), [&](const std::string& id) {
+                                   auto status = setup_.Status(id, now, profiles_.count(id), profileError_);
+                                   if (auto it = devices_.find(id); it != devices_.end()) it->second->PublishFingers(status, now);
+                                   return status;
+                                 });
       }
       for (const auto& u : updates) {
         auto found = devices_.find(u.serial);
@@ -2621,7 +2683,8 @@ class Provider : public IServerTrackedDeviceProvider {
   void HandleCommands() {
     for (const auto& c : g_telemetry.TakeCommands()) {
       const nlohmann::json j = nlohmann::json::parse(c.json, nullptr, false);
-      if (!j.is_object() || j.value("type", "") != "command") continue;
+      if (!j.is_object() || !j.contains("type") || j.at("type") != "command" ||
+          !j.contains("cmd") || !j.at("cmd").is_string()) continue;
       // openhouse-headpose's stream: no reply, no log line
       if (j.value("cmd", "") == "hostPose") {
         TakeHostPoses(j, hostClock_);
@@ -2631,7 +2694,18 @@ class Provider : public IServerTrackedDeviceProvider {
       if (j.contains("id")) reply["id"] = j.at("id");
       try {
         std::string error;
-        reply["ok"] = RunCommand(j, &error);
+        if (j.at("cmd") == "fingerCalibration") {
+          const auto now = session_->HostNow();
+          PollFingers(now);
+          auto id = j.value("serial", "");
+          auto device = devices_.find(id);
+          if (source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
+              g_telemetry.Connected(c.client) && setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers,
+                                                              *source_, ProfilePath(), profiles_)) {
+            ApplyProfile(id);
+            reply["ok"] = true;
+          }
+        } else reply["ok"] = RunCommand(j, &error);
         if (!error.empty()) reply["error"] = error;
       } catch (const std::exception& e) {
         reply["error"] = e.what();
@@ -3211,6 +3285,7 @@ class Provider : public IServerTrackedDeviceProvider {
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
     g_experimentalFingers = flag(f, "experimentalIndexFingers", false);
+    if (!g_experimentalFingers && setup_.client) PollFingers(session_->HostNow());
     vrchatCalibration_ = f.contains("vrchatCalibration") && f["vrchatCalibration"].is_boolean()
                              ? std::optional<bool>(f["vrchatCalibration"].get<bool>()) : std::nullopt;
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
