@@ -270,6 +270,24 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
   }
 }
 
+TEST(Fingers, DelayedBatchDoesNotExtendHoldOrRefreshRawMeters) {
+  Source source;
+  FingerSetup setup;
+  setup.serial = "A";
+  setup.client = 1;
+  setup.hold.Begin(0);
+  for (int i = 0; i < 4; ++i) source.pending.Push({}, i+1, .3 + i*.02);
+  setup.Poll(source, .36, .36, {});
+  source.pending.Push({}, 5, .4);
+  setup.Poll(source, .95, .95, {});
+  EXPECT_EQ(setup.hold.count, 5u);
+  EXPECT_TRUE(setup.hold.measuring);
+  EXPECT_FALSE(setup.Status("A", .95, false, false).contains("raw"));
+  source.pending.Push({}, 6, .81);
+  setup.Poll(source, 1, 1, {});
+  EXPECT_EQ(setup.hold.step, 1);
+}
+
 TEST(Fingers, RawMetersRequireRecentDistinctA1Reports) {
   FingerSetup setup;
   setup.serial = "A";

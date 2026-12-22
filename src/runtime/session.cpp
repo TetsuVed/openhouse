@@ -188,7 +188,11 @@ ControllerType ControllerTypeFromConfig(const std::string& configJson) {
   return IsMappedInput(j) ? ControllerType::Mapped : ControllerType::Index;
 }
 
-class SessionImpl final : public Session, public InputSinkBase, public FingerSource {
+class SessionImpl final : public Session, public InputSinkBase,
+#ifdef LH_RUNTIME_USB
+                          public usb::InputDelivery,
+#endif
+                          public FingerSource {
  public:
   FingerConnection Fingers(const std::string& serial) const override {
     std::lock_guard lock(mutex_);
@@ -364,10 +368,22 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
   void OnLightPulse(const DeviceId&, const LightPulse&) override;
   void OnLh2BeamWord(const DeviceId&, const Lh2BeamWord&) override;
   void OnLh2SensorWord(const DeviceId&, const Lh2SensorWord&) override;
-  void OnInput(const DeviceId&, const InputReport&) override;
+  void OnInput(const DeviceId& id, const InputReport& report) override { ApplyInput(id, report, std::nullopt); }
+#ifdef LH_RUNTIME_USB
+  void OnUsbInput(const DeviceId& id, const InputReport& report, double readTime) override {
+    ApplyInput(id, report, readTime);
+  }
+  void OnRadioIdentity(const DeviceId& id, bool confirmed) override {
+    std::lock_guard lock(mutex_);
+    auto& d = devices_[id];
+    d.identityConfirmed = confirmed;
+    InvalidateFingers(d);
+  }
+#endif
   void OnBattery(const DeviceId&, const BatteryReport&) override;
 
  private:
+  void ApplyInput(const DeviceId&, const InputReport&, std::optional<double> readTime);
   struct Device {
     DeviceInfo info;
     std::unique_ptr<DeviceTracker> tracker;
@@ -377,7 +393,7 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
     bool haveClock = false;
     bool attached = false;
     uint64_t fingerEpoch = 0;
-    bool haveFingers = false;
+    bool identityConfirmed = true, haveFingers = false;
     // Preinitialized and never attached yet: reported connected (uninitialized) so hosts
     // that only take devices at startup (Monado) keep it. Cleared on the first attach.
     bool preinitConnected = false;
@@ -654,7 +670,8 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
   }
   static FingerConnection Connection(const Device& d, bool live) {
     if (!d.input || d.info.role != DeviceRole::Controller || d.info.controllerType != ControllerType::Index) return {};
-    return {d.fingerEpoch, live, live && d.haveFingers};
+    const bool attached = live && d.identityConfirmed;
+    return {d.fingerEpoch, attached, attached && d.haveFingers};
   }
   void ClearSelection() {
     fingerSerial_.clear();
@@ -1462,7 +1479,7 @@ void SessionImpl::OnLh2SensorWord(const DeviceId& id, const Lh2SensorWord& word)
   found->second.tracker->OnLh2SensorWord(word);
 }
 
-void SessionImpl::OnInput(const DeviceId& id, const InputReport& report) {
+void SessionImpl::ApplyInput(const DeviceId& id, const InputReport& report, std::optional<double> readTime) {
   std::lock_guard lock(mutex_);
   Tick();
   if (!Enabled(id)) return;
@@ -1471,12 +1488,13 @@ void SessionImpl::OnInput(const DeviceId& id, const InputReport& report) {
   auto& d = found->second;
   const auto previous = d.input->FingerSequence();
   d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
+  if (!d.identityConfirmed) return;
   const auto sequence = d.input->FingerSequence();
   if (sequence != previous && d.attached) d.haveFingers = true;
   if (!fingerSerial_.empty() && id == fingerSerial_) {
     // Trigger-only changes can invalidate a hold, but never count as samples.
     if (sequence != previous || report.hasTrigger || report.hasButtons)
-      fingers_.Push(d.input->State(), sequence != previous ? sequence : 0, now_);
+      fingers_.Push(d.input->State(), sequence != previous ? sequence : 0, readTime.value_or(now_));
   }
 }
 

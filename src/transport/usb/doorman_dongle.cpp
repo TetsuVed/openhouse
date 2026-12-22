@@ -1400,10 +1400,11 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
         rep[0x1a] = uint8_t(trigger);
         rep[0x1b] = uint8_t(trigger >> 8);
       } else if (f[0] == 'n') {
-        if (n < 2) return;
+        if (n < 21) return;  // Require all eight A1 bytes before padding the wired report.
         rep[1] = 0x00; rep[2] = 0x07;
         std::memcpy(rep + 8, f + 1, size_t(std::min(n - 1, 56)));
       } else {
+        if (n >= 2 && f[1] == 0x07 && n < 27) return;
         std::memcpy(rep + 2, f + 1, size_t(std::min(n - 1, 62)));
       }
       capture_->WriteReport(t, s.epBtn, last, rep, sizeof rep);

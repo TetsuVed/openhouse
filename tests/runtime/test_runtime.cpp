@@ -37,6 +37,7 @@
 #include "tracking/lighthouse_model.hpp"
 #ifdef LH_TEST_USB
 #include "transport/usb/raw_capture.hpp"
+#include "transport/usb/usb_transport.hpp"
 #endif
 
 namespace lh::runtime {
@@ -566,6 +567,75 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   EXPECT_TRUE(source->Fingers(b).ready);
   fs::remove_all(dir);
 }
+
+#ifdef LH_TEST_USB
+TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
+  auto session = Session::Create();
+  auto* input = dynamic_cast<IInputSink*>(session.get());
+  auto* delivery = dynamic_cast<usb::InputDelivery*>(session.get());
+  auto* source = dynamic_cast<FingerSource*>(session.get());
+  ASSERT_TRUE(input && delivery && source);
+  usb::ReportDecoder decoder(input);
+  auto config = nlohmann::json::parse(kTestTrackerConfig);
+  config["device_class"] = "controller";
+  config["model_number"] = "Knuckles Right";
+  usb::EndpointInfo ep;
+  ep.serial = "LHR-INDEX";
+  ep.configJson = config.dump();
+  ep.ep = 1;
+  ep.kind = usb::EndpointKind::Wireless;
+  decoder.AddEndpoint(ep);
+  ep.ep = 2;
+  ep.kind = usb::EndpointKind::Buttons;
+  decoder.AddEndpoint(ep);
+  const auto& id = ep.serial;
+  const double read = session->HostNow() - .65;
+  uint8_t sample[30] = {0x23, 0, 10, 0, 0xf0, 0xa1};
+  uint8_t trigger[30] = {0x23, 0, 3, 0, 0xf4, 10};
+  decoder.OnReport(read, 1, true, sample, sizeof sample);
+  const auto first = source->Fingers(id);
+  ASSERT_TRUE(source->SelectFingers(id, first.epoch));
+  decoder.OnReport(read, 1, true, sample, sizeof sample);
+  delivery->OnRadioIdentity(id, false);
+  FingerBatch batch;
+  EXPECT_FALSE(source->TakeFingers(id, batch));
+  EXPECT_FALSE(source->Fingers(id).attached);
+  EXPECT_NE(source->Fingers(id).epoch, first.epoch);
+  input->OnDeviceDetached(id);
+  input->OnDeviceAttached(id, ep.configJson);
+  sample[10] = 255;
+  decoder.OnReport(read, 1, true, sample, sizeof sample);
+  std::vector<FingerConnection> connections;
+  auto updates = source->UpdatesWithFingers(&connections);
+  EXPECT_FALSE(connections.at(0).attached);
+  EXPECT_FALSE(connections[0].ready);
+  EXPECT_FALSE(source->SelectFingers(id, source->Fingers(id).epoch));
+  ASSERT_TRUE(updates.at(0).connected && updates[0].input);
+  EXPECT_EQ(updates[0].input->fingerIndex, 1);
+  EXPECT_GT(updates[0].input->hostTime, read);  // Normal action time is unchanged.
+
+  delivery->OnRadioIdentity(id, true);
+  decoder.OnReport(read, 1, true, trigger, sizeof trigger);
+  EXPECT_TRUE(source->Fingers(id).attached);
+  EXPECT_FALSE(source->Fingers(id).ready);
+  sample[10] = 0;
+  decoder.OnReport(read, 1, true, sample, sizeof sample);
+  EXPECT_FALSE(source->SelectFingers(id, first.epoch));
+  ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+  uint8_t wired[28] = {1, 0, 7};
+  wired[20] = 0xa1;
+  for (int i = 0; i < 4; ++i) decoder.OnReport(read + i*.02, 1, true, sample, sizeof sample);
+  decoder.OnReport(read + .08, 1, true, trigger, sizeof trigger);
+  decoder.OnReport(read + .1, 2, true, wired, sizeof wired);
+  ASSERT_TRUE(source->TakeFingers(id, batch));
+  ASSERT_EQ(batch.count, 6u);
+  for (size_t i = 0; i < batch.count; ++i) {
+    EXPECT_DOUBLE_EQ(batch.reports[i].time, read + i*.02);
+    EXPECT_EQ(batch.reports[i].sequence == 0, i == 4);
+    EXPECT_EQ(batch.reports[i].proximity, (std::array<double, 4>{}));
+  }
+}
+#endif
 
 TEST(IndexInput, DecodesButtonsAxesAndExtendedRecord) {
   ControllerInputDecoder d;

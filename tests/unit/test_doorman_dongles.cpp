@@ -222,6 +222,7 @@ struct UsbTransportTestAccess {
     receiver.checkUntil -= 5;
   }
   static bool CheckingReceiver(const UsbTransport& t) { return t.open_.front().checkDevice; }
+  static void ExpireCheck(UsbTransport& t) { t.open_.front().checkUntil = 0; }
   static void AllowReceiverRetry(UsbTransport& t) { t.open_.front().nextCheck = 0; }
   // One reader pass (commands, then the dongles); ends at the first empty read.
   static void Pass(UsbTransport& t) {
@@ -265,7 +266,7 @@ std::string Serial(uint32_t id) {
   return s;
 }
 
-struct Sink : lh::InputSinkBase {
+struct Sink : lh::InputSinkBase, lh::usb::InputDelivery {
   lh::usb::UsbTransport* transport = nullptr;
   std::vector<std::string> attached, detached, logs;
   int imuSamples = 0, warns = 0;
@@ -280,8 +281,16 @@ struct Sink : lh::InputSinkBase {
   }
   mutable std::mutex logMutex;   // the transport's threads log too
   std::vector<std::pair<lh::DeviceId, lh::InputReport>> inputs;
-  void OnInput(const lh::DeviceId& id, const lh::InputReport& r) override {
+  std::set<lh::DeviceId> uncertain;
+  std::vector<bool> confirmedInputs;
+  void OnRadioIdentity(const lh::DeviceId& id, bool confirmed) override {
     std::lock_guard lock(logMutex);
+    if (confirmed) uncertain.erase(id);
+    else uncertain.insert(id);
+  }
+  void OnUsbInput(const lh::DeviceId& id, const lh::InputReport& r, double) override {
+    std::lock_guard lock(logMutex);
+    confirmedInputs.push_back(!uncertain.count(id));
     inputs.emplace_back(id, r);
   }
   void OnTransportLog(lh::LogLevel level, const std::string& text) override {
@@ -629,6 +638,31 @@ TEST_F(Doorman, MappedInputFromTFramesIsInput) {
   EXPECT_NE(sink.inputs[1].second.format, lh::InputFormat::Raw);
   EXPECT_TRUE(sink.inputs[1].second.hasButtons);
   EXPECT_EQ(sink.inputs[1].second.buttons & 0x01, 0x01);
+}
+
+TEST_F(Doorman, IndexInputRequiresTheEntireA1Record) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  for (char kind : {'n', 'V', 't'}) {
+    const int size = kind == 'n' ? 21 : kind == 'V' ? 27 : 22;
+    for (int length : {size - 7, size - 1, size}) {
+      std::vector<uint8_t> frame(length);
+      frame[0] = kind;
+      if (kind == 'V') frame[1] = 7;
+      if (kind == 't') frame[1] = 1;
+      frame[size - 8] = 0xa1;
+      const auto before = sink.inputs.size();
+      Queue("A1", Stream(1, frame));
+      Step();
+      ASSERT_EQ(sink.inputs.size(), before + (length == size)) << kind << length;
+      if (length == size) {
+        const auto& input = sink.inputs.back().second;
+        EXPECT_TRUE(input.hasExtended);
+        EXPECT_EQ(input.extended, (std::array<uint8_t, 8>{0xa1}));
+      }
+    }
+  }
 }
 
 TEST_F(Doorman, EmptySerialDongleWorksAlone) {
@@ -1288,6 +1322,52 @@ TEST_F(Doorman, WatchmanCommandsPreferConfirmedReceiverDuringIdentityCheck) {
   Access::Pass(*transport);
   EXPECT_EQ(fake::Open("watchman-a")->written.size(), 1u);
   EXPECT_TRUE(fake::Open("watchman-b")->written.empty());
+}
+
+TEST_F(Doorman, WatchmanIdentityGatesInputsInReadOrder) {
+  const auto serial = Serial(kA1);
+  for (auto path : {"watchman-a", "watchman-b"}) {
+    fake::plugged.push_back({path, L"WATCHMAN", 0});
+    Access::AddEndpoint(*transport, path, serial);
+  }
+  std::vector<uint8_t> sample{0x23, 0, 10, 0, 0xf0, 0xa1};
+  sample.resize(30);
+  auto read = [&](const char* path, bool confirmed) {
+    auto count = sink.inputs.size();
+    Queue(path, sample);
+    Access::Pass(*transport);
+    ASSERT_EQ(sink.inputs.size(), count + 1);  // Raw inputs still arrive.
+    EXPECT_EQ(sink.confirmedInputs.back(), confirmed);
+  };
+  read("watchman-a", true);
+  Access::AgeReceiver(*transport);
+  read("watchman-a", false);
+  Access::ExpireCheck(*transport);
+  Access::SetDeviceCheckResult(*transport, "watchman-a", -1);
+  read("watchman-a", false);
+  ASSERT_FALSE(Access::CheckingReceiver(*transport));
+  read("watchman-a", false);
+  Queue("watchman-b", {0x26});
+  read("watchman-b", false);
+  Access::SetDeviceCheckResult(*transport, "watchman-b", 0);
+  read("watchman-b", false);
+  read("watchman-b", false);  // A still forwards unverified data under this serial.
+  Queue("watchman-a", {0x26});
+  read("watchman-a", false);
+  Access::SetDeviceCheckResult(*transport, "watchman-a", 0);
+  read("watchman-a", false);  // Already read when confirmation arrived.
+  read("watchman-a", true);
+  read("watchman-b", true);
+
+  Queue("watchman-a", {0x26});
+  read("watchman-a", false);
+  Access::SetDeviceCheckResult(*transport, "watchman-a", 1);  // A replacement closes this endpoint.
+  Queue("watchman-a", sample);
+  Access::Pass(*transport);
+  EXPECT_TRUE(sink.uncertain.empty());
+  Access::AddEndpoint(*transport, "watchman-a", Serial(kB1));
+  read("watchman-a", true);
+  EXPECT_EQ(sink.inputs.back().first, Serial(kB1));
 }
 
 TEST_F(Doorman, WatchmanIdentityCheckCanRetryAfterALongDisconnect) {

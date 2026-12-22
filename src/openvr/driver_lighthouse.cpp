@@ -1278,7 +1278,7 @@ class Device : public ITrackedDeviceServerDriver {
     if (!skeletonHandle_ && !skeletonOtherHandle_) return;
     // Activate can still be loading the skeleton when the driver queues a profile or reconnect.
     if (profilePending_ || resetFingers_) {
-      skeleton_.SetProfile(fingerProfile_, resetFingers_);
+      skeleton_.SetProfile(connection.ready ? fingerProfile_ : std::nullopt, resetFingers_);
       profilePending_ = resetFingers_ = false;
     }
     const double dt = lastSkeletonSent_ < -1e299 ? 0 : now - lastSkeletonSent_;
