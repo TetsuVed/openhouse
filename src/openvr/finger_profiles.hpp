@@ -15,10 +15,11 @@ bool UpdateJsonFile(const std::filesystem::path& path, Change change, std::atomi
   using nlohmann::json;
   json file;
   if (std::filesystem::exists(path)) {
-    std::ifstream in(path);
+    std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open settings");
     file = json::parse(in);
-    if (in.bad() || !file.is_object()) throw std::runtime_error("invalid settings");
+    // A raw NUL also ends a JSON token stream, but does not set the file's EOF bit.
+    if (!in.eof() || in.fail() || !file.is_object()) throw std::runtime_error("invalid settings");
   }
   if (!change(file)) return false;
   std::filesystem::create_directories(path.parent_path());

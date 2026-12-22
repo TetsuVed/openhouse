@@ -56,12 +56,21 @@ TEST(Fingers, Persistence) {
   EXPECT_THROW(edit({"A", profile, {}}), std::exception);
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("A"), profile);
   fs::remove(dir / "index_fingers.json.tmp");
-  for (auto bad : {"{", "{}", "null", R"({"version":2,"controllers":{}})", R"({"version":1,"controllers":{"A":{"open":[]}}})"}) {
-    std::ofstream(path) << bad;
+  auto read = [&] {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  const auto valid = read() + " \t\r\n";
+  std::ofstream(path, std::ios::binary) << valid;
+  EXPECT_EQ(ReadFingerProfiles(path).profiles.at("A"), profile);
+  for (const std::string& bad : std::vector<std::string>{
+           "{", "{}", "null", R"({"version":2,"controllers":{}})", R"({"version":1,"controllers":{"A":{"open":[]}}})",
+           valid + '\0', valid + '\0' + "damaged"}) {
+    std::ofstream(path, std::ios::binary) << bad;
     EXPECT_THROW(edit({"A", profile, other}), std::exception);
-    std::string after;
-    std::ifstream(path) >> after;
-    EXPECT_EQ(after, bad);
+    EXPECT_EQ(read(), bad);
+    EXPECT_THROW(edit({"A", profile, {}}), std::exception);
+    EXPECT_EQ(read(), bad);
   }
   fs::remove_all(dir);
 }
@@ -97,6 +106,10 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
     EXPECT_FLOAT_EQ(hand.FilteredCurl(2), 0);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(3), .5);
     EXPECT_EQ(hand.IndexApproach(), 1);
+    in.fingerIndex = .8;
+    hand.SetProfile(profile, true);  // reconnect with the same mapping
+    hand.Update(in, .01);
+    EXPECT_FLOAT_EQ(hand.FilteredCurl(0), 1);
     hand.SetProfile({});
     hand.Update(in, .01);
     EXPECT_LT(hand.FilteredCurl(1), .8);
@@ -446,6 +459,65 @@ TEST(Fingers, OverlayStateAndCommandRecovery) {
   guide.previewRequested = true;
   EXPECT_TRUE(guide.KeepAfterRejection("preview", 18));
   EXPECT_FALSE(guide.previewRequested);
+}
+
+TEST(Fingers, HideCancelsDraftAcrossReopen) {
+  openhouse::viewer::FingerGuide guide;
+  EXPECT_TRUE(guide.CancelOnExit(true, true, false));
+  for (bool restart : {false, true}) {
+    EXPECT_FALSE(guide.CancelOnExit(true, true, true));
+    EXPECT_FALSE(guide.CancelOnExit(false, true, true));
+    if (restart) guide.Restart();  // start/retry reply advances the generation
+    EXPECT_TRUE(guide.CancelOnExit(false, true, false));
+    EXPECT_FALSE(guide.CancelOnExit(false, false, false));
+  }
+  EXPECT_FALSE(guide.CancelOnExit(true, true, true));
+  EXPECT_FALSE(guide.CancelOnExit(false, false, false));  // save/reset completed
+  EXPECT_FALSE(guide.CancelOnExit(false, true, false));
+}
+
+TEST(Fingers, ProjectedFingerLifts) {
+  using openhouse::viewer::FingerState;
+  const auto file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP();
+  std::array<std::array<float, 2>, 4> right;
+  for (bool left : {false, true}) {
+    HandSkeleton hand;
+    std::string error;
+    ASSERT_TRUE(hand.Load(file, left, &error));
+    hand.SetExperimental(true);
+    auto pose = [&](int lift) {
+      lh::ControllerInput in;
+      in.fingerIndex = lift != 0;
+      in.fingerMiddle = lift != 1;
+      in.fingerRing = lift != 2;
+      in.fingerPinky = lift != 3;
+      for (int i = 0; i < 100; ++i) hand.Update(in, .01);
+      HandSkeleton::Joints joints;
+      hand.Current(false, &joints);
+      return joints;
+    };
+    const auto closed = pose(-1);
+    for (int lift = 0; lift < 4; ++lift) {
+      const auto raised = pose(lift);
+      for (int i = 0; i < 4; ++i) {
+        auto tip = [&](float t) { return FingerState::Project(closed, raised, 9 + 5*i, t, left); };
+        const auto a = tip(0), b = tip(1), mid = tip(.5f);
+        for (int k = 0; k < 2; ++k) EXPECT_NEAR(mid[k], (a[k]+b[k])*.5f, 1e-5);
+        if (i != lift) {
+          EXPECT_NEAR(a[1], b[1], .05);
+          continue;
+        }
+        EXPECT_LT(b[1], a[1] - .1);
+        if (!left) right[i] = b;
+        else {
+          EXPECT_NEAR(b[0], -right[i][0], 1e-5);
+          EXPECT_NEAR(b[1], right[i][1], 1e-5);
+        }
+      }
+    }
+  }
+  EXPECT_LT(right[0][0], right[3][0]);
 }
 
 TEST(Fingers, TelemetryGeometryAndMalformedFrames) {
