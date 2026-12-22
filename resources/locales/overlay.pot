@@ -167,19 +167,19 @@ msgstr ""
 msgid "No reply. Check the saved status."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:301
+#: apps/openhouse-overlay/ui.cpp:302
 msgid "Calibration failed. Check the connection and profile file."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration saved"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration reset"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:317
+#: apps/openhouse-overlay/ui.cpp:316
 #, c-format
 msgid "%s failed"
 msgstr ""
@@ -479,7 +479,7 @@ msgid "Clear name"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:864
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Save"
 msgstr ""
 
@@ -1170,8 +1170,8 @@ msgid "Index controllers"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1856
+#: apps/openhouse-overlay/ui.cpp:2715
 #: apps/openhouse-overlay/ui.cpp:2716
-#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Experimental Index finger tracking"
 msgstr ""
 
@@ -1180,7 +1180,7 @@ msgid "Smoother fingers that spread apart"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1857
-#: apps/openhouse-overlay/ui.cpp:2707
+#: apps/openhouse-overlay/ui.cpp:2706
 msgid "Finger Tracking"
 msgstr ""
 
@@ -1302,12 +1302,12 @@ msgid "Right elbow"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Left hand"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Right hand"
 msgstr ""
 
@@ -1740,173 +1740,173 @@ msgid "You can change all of this on the Tracker estimation page later."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2637
-#: apps/openhouse-overlay/ui.cpp:2705
+#: apps/openhouse-overlay/ui.cpp:2704
 msgid "Back"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2714
+#: apps/openhouse-overlay/ui.cpp:2713
 msgid "Update the driver for hand previews."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2718
+#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2739
+#: apps/openhouse-overlay/ui.cpp:2738
 msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2742
+#: apps/openhouse-overlay/ui.cpp:2741
 msgid "Disconnected"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2786
+#: apps/openhouse-overlay/ui.cpp:2785
 msgid "Skeleton unavailable"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2787
+#: apps/openhouse-overlay/ui.cpp:2786
 msgid "Stale preview"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2788
+#: apps/openhouse-overlay/ui.cpp:2787
 msgid "A temporary calibration is active in games."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Calibrated"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Not calibrated"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2790
+#: apps/openhouse-overlay/ui.cpp:2789
 msgid "Check index_fingers.json and restart the driver."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Recalibrate"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Calibrate"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2802
+#: apps/openhouse-overlay/ui.cpp:2801
 msgid "Reset"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2824
+#: apps/openhouse-overlay/ui.cpp:2823
 msgid "Reset calibration?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2826
+#: apps/openhouse-overlay/ui.cpp:2825
 #, c-format
 msgid "Reset %s?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2836
+#: apps/openhouse-overlay/ui.cpp:2835
 msgid "Calibration interrupted"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Index"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Middle"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Ring"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Little"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2854
+#: apps/openhouse-overlay/ui.cpp:2853
 msgid "1. Fit the strap, drum your fingers, then rest naturally."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2855
+#: apps/openhouse-overlay/ui.cpp:2854
 msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2856
+#: apps/openhouse-overlay/ui.cpp:2855
 msgid "3. Close gently without pulling the trigger or squeezing."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Lift and hold: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Return and hold: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2858
+#: apps/openhouse-overlay/ui.cpp:2857
 msgid "5. Preview active in games. Test your hand before saving."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2859
+#: apps/openhouse-overlay/ui.cpp:2858
 msgid "5. Preview this calibration in games before saving."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2860
+#: apps/openhouse-overlay/ui.cpp:2859
 msgid "Raw proximity"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2871
-msgid "Release the trigger."
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2872
-msgid "Squeeze less."
-msgstr ""
-
 #: apps/openhouse-overlay/ui.cpp:2873
-msgid "Check the strap and restart for more range."
+msgid "Fully press and release the trigger before retrying."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2874
-msgid "Hold still."
+msgid "Squeeze less."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2875
-msgid "Lift farther."
+msgid "Check the strap and restart for more range."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2876
-msgid "Return to a gentle grip."
+msgid "Hold still."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2877
+msgid "Lift farther."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2878
+msgid "Return to a gentle grip."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2879
 msgid "Too few readings. Move away, approach again and hold."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2880
+#: apps/openhouse-overlay/ui.cpp:2882
 #, c-format
 msgid "Hold still (%d readings)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2883
+#: apps/openhouse-overlay/ui.cpp:2885
 #, c-format
 msgid "Hold in %d s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2889
+#: apps/openhouse-overlay/ui.cpp:2893
 #, c-format
 msgid "Also moved:%s. Continue if this feels natural."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2894
+#: apps/openhouse-overlay/ui.cpp:2898
 msgid "Start over"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Preview"
 msgstr ""
 

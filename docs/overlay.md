@@ -105,6 +105,8 @@ If too few readings arrive, move away, choose **Retry**, approach the requested 
 
 If the receiver cannot confirm the controller’s identity, buttons can still work while the hand preview and calibration controls are unavailable. Turn the controller off and back on to reconnect it. Check the serial before starting calibration.
 
+If the guide asks you to press and release the trigger, press it until it clicks and release it fully before choosing **Retry**. This refreshes both trigger travel and click state, even if the trigger was already released when you reconnected.
+
 ### Debug
 Detailed information about the tracking and the driver's log. Mostly useful when something goes wrong.
 

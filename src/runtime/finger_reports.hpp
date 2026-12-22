@@ -10,13 +10,14 @@ struct FingerReport {
   double time;
   std::array<double, 4> proximity;
   double trigger, grip;
-  bool click, triggerTouch, a, b, stick, pad, system;
+  bool click, triggerTouch, a, b, stick, pad, system, triggerUnknown;
 };
 
 // Wireless trigger changes can arrive separately from A1 while public inputs are disabled.
 struct FingerTrigger {
   uint8_t travel = 0;
   bool click = false;
+  bool travelUnknown = false, clickUnknown = false;
 };
 
 struct FingerBatch {
@@ -28,7 +29,7 @@ struct FingerBatch {
     if (count == reports.size()) { overflow = true; return; }
     reports[count++] = {sequence, time, {s.fingerIndex, s.fingerMiddle, s.fingerRing, s.fingerPinky},
                         trigger.travel / 255.0, s.gripForce, trigger.click, s.triggerTouch, s.aTouch, s.bTouch,
-                        s.thumbstickTouch, s.trackpadTouch, s.systemTouch};
+                        s.thumbstickTouch, s.trackpadTouch, s.systemTouch, trigger.travelUnknown || trigger.clickUnknown};
   }
 };
 

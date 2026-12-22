@@ -287,7 +287,7 @@ msgid "Mode %d pinned"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:4195
-#: apps/openhouse-overlay/ui.cpp:317
+#: apps/openhouse-overlay/ui.cpp:316
 #: apps/openhouse-overlay/ui.cpp:1176
 #, c-format
 msgid "%s failed: %s"
@@ -453,7 +453,7 @@ msgstr ""
 msgid "Repeaters"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2897
+#: apps/openhouse-overlay/ui.cpp:2901
 #: apps/openhouse-updater/ui.cpp:1090
 msgid "Retry"
 msgstr ""

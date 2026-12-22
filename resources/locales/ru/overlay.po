@@ -170,19 +170,19 @@ msgstr "Уточнение (%.0f мм, цель %.0f)"
 msgid "No reply. Check the saved status."
 msgstr "Нет ответа. Проверьте, сохранились ли настройки."
 
-#: apps/openhouse-overlay/ui.cpp:301
+#: apps/openhouse-overlay/ui.cpp:302
 msgid "Calibration failed. Check the connection and profile file."
 msgstr "Ошибка калибровки. Проверьте подключение и файл профиля."
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration saved"
 msgstr "Калибровка сохранена"
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration reset"
 msgstr "Калибровка сброшена"
 
-#: apps/openhouse-overlay/ui.cpp:317
+#: apps/openhouse-overlay/ui.cpp:316
 #, c-format
 msgid "%s failed"
 msgstr "Ошибка: %s"
@@ -482,7 +482,7 @@ msgid "Clear name"
 msgstr "Очистить имя"
 
 #: apps/openhouse-overlay/ui.cpp:864
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Save"
 msgstr "Сохранить"
 
@@ -1173,8 +1173,8 @@ msgid "Index controllers"
 msgstr "Контроллеры Index"
 
 #: apps/openhouse-overlay/ui.cpp:1856
+#: apps/openhouse-overlay/ui.cpp:2715
 #: apps/openhouse-overlay/ui.cpp:2716
-#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Experimental Index finger tracking"
 msgstr "Экспериментальное отслеживание пальцев Index"
 
@@ -1183,7 +1183,7 @@ msgid "Smoother fingers that spread apart"
 msgstr "Более плавные пальцы, которые раздвигаются"
 
 #: apps/openhouse-overlay/ui.cpp:1857
-#: apps/openhouse-overlay/ui.cpp:2707
+#: apps/openhouse-overlay/ui.cpp:2706
 msgid "Finger Tracking"
 msgstr "Отслеживание пальцев"
 
@@ -1305,12 +1305,12 @@ msgid "Right elbow"
 msgstr "Правый локоть"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Left hand"
 msgstr "Левая кисть"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Right hand"
 msgstr "Правая кисть"
 
@@ -1743,173 +1743,173 @@ msgid "You can change all of this on the Tracker estimation page later."
 msgstr "Всё это можно изменить потом на странице Оценка трекеров."
 
 #: apps/openhouse-overlay/ui.cpp:2637
-#: apps/openhouse-overlay/ui.cpp:2705
+#: apps/openhouse-overlay/ui.cpp:2704
 msgid "Back"
 msgstr "Назад"
 
-#: apps/openhouse-overlay/ui.cpp:2714
+#: apps/openhouse-overlay/ui.cpp:2713
 msgid "Update the driver for hand previews."
 msgstr "Обновите драйвер для просмотра рук."
 
-#: apps/openhouse-overlay/ui.cpp:2718
+#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "Свободная кисть. Разведение пальцев оценивается по датчикам контроллера."
 
-#: apps/openhouse-overlay/ui.cpp:2739
+#: apps/openhouse-overlay/ui.cpp:2738
 msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
 msgstr "Не удалось определить контроллер. Если проблема не исчезнет, подключите его заново."
 
-#: apps/openhouse-overlay/ui.cpp:2742
+#: apps/openhouse-overlay/ui.cpp:2741
 msgid "Disconnected"
 msgstr "Нет связи"
 
-#: apps/openhouse-overlay/ui.cpp:2786
+#: apps/openhouse-overlay/ui.cpp:2785
 msgid "Skeleton unavailable"
 msgstr "Скелет недоступен"
 
-#: apps/openhouse-overlay/ui.cpp:2787
+#: apps/openhouse-overlay/ui.cpp:2786
 msgid "Stale preview"
 msgstr "Данные устарели"
 
-#: apps/openhouse-overlay/ui.cpp:2788
+#: apps/openhouse-overlay/ui.cpp:2787
 msgid "A temporary calibration is active in games."
 msgstr "В играх действует временная калибровка."
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Calibrated"
 msgstr "Откалибровано"
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Not calibrated"
 msgstr "Без калибровки"
 
-#: apps/openhouse-overlay/ui.cpp:2790
+#: apps/openhouse-overlay/ui.cpp:2789
 msgid "Check index_fingers.json and restart the driver."
 msgstr "Проверьте index_fingers.json и перезапустите драйвер."
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Recalibrate"
 msgstr "Калибровать заново"
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Calibrate"
 msgstr "Калибровать"
 
-#: apps/openhouse-overlay/ui.cpp:2802
+#: apps/openhouse-overlay/ui.cpp:2801
 msgid "Reset"
 msgstr "Сбросить"
 
-#: apps/openhouse-overlay/ui.cpp:2824
+#: apps/openhouse-overlay/ui.cpp:2823
 msgid "Reset calibration?"
 msgstr "Сбросить калибровку?"
 
-#: apps/openhouse-overlay/ui.cpp:2826
+#: apps/openhouse-overlay/ui.cpp:2825
 #, c-format
 msgid "Reset %s?"
 msgstr "Сбросить %s?"
 
-#: apps/openhouse-overlay/ui.cpp:2836
+#: apps/openhouse-overlay/ui.cpp:2835
 msgid "Calibration interrupted"
 msgstr "Калибровка прервана"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Index"
 msgstr "Указательный"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Middle"
 msgstr "Средний"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Ring"
 msgstr "Безымянный"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Little"
 msgstr "Мизинец"
 
-#: apps/openhouse-overlay/ui.cpp:2854
+#: apps/openhouse-overlay/ui.cpp:2853
 msgid "1. Fit the strap, drum your fingers, then rest naturally."
 msgstr "1. Подгоните ремешок, постучите пальцами по очереди и расслабьте кисть."
 
-#: apps/openhouse-overlay/ui.cpp:2855
+#: apps/openhouse-overlay/ui.cpp:2854
 msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 msgstr "2. Раскройте ладонь. Уберите все пальцы с рукоятки и курка."
 
-#: apps/openhouse-overlay/ui.cpp:2856
+#: apps/openhouse-overlay/ui.cpp:2855
 msgid "3. Close gently without pulling the trigger or squeezing."
 msgstr "3. Мягко обхватите рукоятку без нажима на курок."
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Lift and hold: %s"
 msgstr "4. Поднимите и удерживайте палец: %s"
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Return and hold: %s"
 msgstr "4. Верните и удерживайте палец: %s"
 
-#: apps/openhouse-overlay/ui.cpp:2858
+#: apps/openhouse-overlay/ui.cpp:2857
 msgid "5. Preview active in games. Test your hand before saving."
 msgstr "5. Игры видят результат. Проверьте движения перед сохранением."
 
-#: apps/openhouse-overlay/ui.cpp:2859
+#: apps/openhouse-overlay/ui.cpp:2858
 msgid "5. Preview this calibration in games before saving."
 msgstr "5. Перед сохранением проверьте калибровку в играх."
 
-#: apps/openhouse-overlay/ui.cpp:2860
+#: apps/openhouse-overlay/ui.cpp:2859
 msgid "Raw proximity"
 msgstr "Показания датчиков приближения"
 
-#: apps/openhouse-overlay/ui.cpp:2871
-msgid "Release the trigger."
-msgstr "Отпустите курок."
+#: apps/openhouse-overlay/ui.cpp:2873
+msgid "Fully press and release the trigger before retrying."
+msgstr "Нажмите курок до упора, отпустите и повторите."
 
-#: apps/openhouse-overlay/ui.cpp:2872
+#: apps/openhouse-overlay/ui.cpp:2874
 msgid "Squeeze less."
 msgstr "Ослабьте хват."
 
-#: apps/openhouse-overlay/ui.cpp:2873
+#: apps/openhouse-overlay/ui.cpp:2875
 msgid "Check the strap and restart for more range."
 msgstr "Подгоните ремешок и начните заново с большей амплитудой."
 
-#: apps/openhouse-overlay/ui.cpp:2874
+#: apps/openhouse-overlay/ui.cpp:2876
 msgid "Hold still."
 msgstr "Не двигайтесь."
 
-#: apps/openhouse-overlay/ui.cpp:2875
+#: apps/openhouse-overlay/ui.cpp:2877
 msgid "Lift farther."
 msgstr "Поднимите выше."
 
-#: apps/openhouse-overlay/ui.cpp:2876
+#: apps/openhouse-overlay/ui.cpp:2878
 msgid "Return to a gentle grip."
 msgstr "Снова слегка обхватите рукоятку."
 
-#: apps/openhouse-overlay/ui.cpp:2877
+#: apps/openhouse-overlay/ui.cpp:2879
 msgid "Too few readings. Move away, approach again and hold."
 msgstr "Мало данных. Отведите пальцы, снова поднесите и удерживайте."
 
-#: apps/openhouse-overlay/ui.cpp:2880
+#: apps/openhouse-overlay/ui.cpp:2882
 #, c-format
 msgid "Hold still (%d readings)"
 msgstr "Не двигайтесь (замеров: %d)"
 
-#: apps/openhouse-overlay/ui.cpp:2883
+#: apps/openhouse-overlay/ui.cpp:2885
 #, c-format
 msgid "Hold in %d s"
 msgstr "До замера %d с"
 
-#: apps/openhouse-overlay/ui.cpp:2889
+#: apps/openhouse-overlay/ui.cpp:2893
 #, c-format
 msgid "Also moved:%s. Continue if this feels natural."
 msgstr "Также двигались:%s. Если это естественно, продолжайте."
 
-#: apps/openhouse-overlay/ui.cpp:2894
+#: apps/openhouse-overlay/ui.cpp:2898
 msgid "Start over"
 msgstr "Сначала"
 
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Preview"
 msgstr "Просмотр"
 
@@ -1928,6 +1928,9 @@ msgstr "ЛКМ: вращать   ПКМ: сдвигать   Колесо: мас
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "Пол оценочный: откалибруйте пол для точного покрытия"
+
+#~ msgid "Release the trigger."
+#~ msgstr "Отпустите курок."
 
 #~ msgid "Held (covered), %.0f s"
 #~ msgstr "Удерживается (закрыт), %.0f с"

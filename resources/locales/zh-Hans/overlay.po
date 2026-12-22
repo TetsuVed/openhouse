@@ -170,19 +170,19 @@ msgstr "学习中（%.0f mm，需要 %.0f）"
 msgid "No reply. Check the saved status."
 msgstr "无响应。请检查保存状态。"
 
-#: apps/openhouse-overlay/ui.cpp:301
+#: apps/openhouse-overlay/ui.cpp:302
 msgid "Calibration failed. Check the connection and profile file."
 msgstr "校准失败。请检查连接和配置文件。"
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration saved"
 msgstr "校准已保存"
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration reset"
 msgstr "校准已重置"
 
-#: apps/openhouse-overlay/ui.cpp:317
+#: apps/openhouse-overlay/ui.cpp:316
 #, c-format
 msgid "%s failed"
 msgstr "%s 失败"
@@ -482,7 +482,7 @@ msgid "Clear name"
 msgstr "清除名称"
 
 #: apps/openhouse-overlay/ui.cpp:864
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Save"
 msgstr "保存"
 
@@ -1173,8 +1173,8 @@ msgid "Index controllers"
 msgstr "Index 控制器"
 
 #: apps/openhouse-overlay/ui.cpp:1856
+#: apps/openhouse-overlay/ui.cpp:2715
 #: apps/openhouse-overlay/ui.cpp:2716
-#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Experimental Index finger tracking"
 msgstr "实验性 Index 手指追踪"
 
@@ -1183,7 +1183,7 @@ msgid "Smoother fingers that spread apart"
 msgstr "手指更流畅，并能张开"
 
 #: apps/openhouse-overlay/ui.cpp:1857
-#: apps/openhouse-overlay/ui.cpp:2707
+#: apps/openhouse-overlay/ui.cpp:2706
 msgid "Finger Tracking"
 msgstr "手指追踪"
 
@@ -1305,12 +1305,12 @@ msgid "Right elbow"
 msgstr "右手肘"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Left hand"
 msgstr "左手"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Right hand"
 msgstr "右手"
 
@@ -1743,173 +1743,173 @@ msgid "You can change all of this on the Tracker estimation page later."
 msgstr "之后可以在追踪器估算页面修改这些。"
 
 #: apps/openhouse-overlay/ui.cpp:2637
-#: apps/openhouse-overlay/ui.cpp:2705
+#: apps/openhouse-overlay/ui.cpp:2704
 msgid "Back"
 msgstr "返回"
 
-#: apps/openhouse-overlay/ui.cpp:2714
+#: apps/openhouse-overlay/ui.cpp:2713
 msgid "Update the driver for hand previews."
 msgstr "请更新驱动程序以预览双手。"
 
-#: apps/openhouse-overlay/ui.cpp:2718
+#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "空手姿势。手指张开角度由控制器传感器估算。"
 
-#: apps/openhouse-overlay/ui.cpp:2739
+#: apps/openhouse-overlay/ui.cpp:2738
 msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
 msgstr "无法确认控制器身份。如果问题持续，请重新连接控制器。"
 
-#: apps/openhouse-overlay/ui.cpp:2742
+#: apps/openhouse-overlay/ui.cpp:2741
 msgid "Disconnected"
 msgstr "未连接"
 
-#: apps/openhouse-overlay/ui.cpp:2786
+#: apps/openhouse-overlay/ui.cpp:2785
 msgid "Skeleton unavailable"
 msgstr "骨骼不可用"
 
-#: apps/openhouse-overlay/ui.cpp:2787
+#: apps/openhouse-overlay/ui.cpp:2786
 msgid "Stale preview"
 msgstr "预览已过期"
 
-#: apps/openhouse-overlay/ui.cpp:2788
+#: apps/openhouse-overlay/ui.cpp:2787
 msgid "A temporary calibration is active in games."
 msgstr "游戏中正在使用临时校准。"
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Calibrated"
 msgstr "已校准"
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Not calibrated"
 msgstr "未校准"
 
-#: apps/openhouse-overlay/ui.cpp:2790
+#: apps/openhouse-overlay/ui.cpp:2789
 msgid "Check index_fingers.json and restart the driver."
 msgstr "请检查 index_fingers.json 并重启驱动程序。"
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Recalibrate"
 msgstr "重新校准"
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Calibrate"
 msgstr "校准"
 
-#: apps/openhouse-overlay/ui.cpp:2802
+#: apps/openhouse-overlay/ui.cpp:2801
 msgid "Reset"
 msgstr "重置"
 
-#: apps/openhouse-overlay/ui.cpp:2824
+#: apps/openhouse-overlay/ui.cpp:2823
 msgid "Reset calibration?"
 msgstr "重置校准？"
 
-#: apps/openhouse-overlay/ui.cpp:2826
+#: apps/openhouse-overlay/ui.cpp:2825
 #, c-format
 msgid "Reset %s?"
 msgstr "重置 %s？"
 
-#: apps/openhouse-overlay/ui.cpp:2836
+#: apps/openhouse-overlay/ui.cpp:2835
 msgid "Calibration interrupted"
 msgstr "校准中断"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Index"
 msgstr "食指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Middle"
 msgstr "中指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Ring"
 msgstr "无名指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Little"
 msgstr "小指"
 
-#: apps/openhouse-overlay/ui.cpp:2854
+#: apps/openhouse-overlay/ui.cpp:2853
 msgid "1. Fit the strap, drum your fingers, then rest naturally."
 msgstr "1. 调整绑带，依次轻敲各指，然后自然握住控制器。"
 
-#: apps/openhouse-overlay/ui.cpp:2855
+#: apps/openhouse-overlay/ui.cpp:2854
 msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 msgstr "2. 张开手，让所有手指离开握柄和扳机。"
 
-#: apps/openhouse-overlay/ui.cpp:2856
+#: apps/openhouse-overlay/ui.cpp:2855
 msgid "3. Close gently without pulling the trigger or squeezing."
 msgstr "3. 轻轻握住，不要扣动扳机或用力挤压。"
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Lift and hold: %s"
 msgstr "4. 抬起并保持：%s"
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Return and hold: %s"
 msgstr "4. 放回并保持：%s"
 
-#: apps/openhouse-overlay/ui.cpp:2858
+#: apps/openhouse-overlay/ui.cpp:2857
 msgid "5. Preview active in games. Test your hand before saving."
 msgstr "5. 游戏中已启用预览。保存前请试着活动手指。"
 
-#: apps/openhouse-overlay/ui.cpp:2859
+#: apps/openhouse-overlay/ui.cpp:2858
 msgid "5. Preview this calibration in games before saving."
 msgstr "5. 保存前请在游戏中预览校准效果。"
 
-#: apps/openhouse-overlay/ui.cpp:2860
+#: apps/openhouse-overlay/ui.cpp:2859
 msgid "Raw proximity"
 msgstr "原始接近度"
 
-#: apps/openhouse-overlay/ui.cpp:2871
-msgid "Release the trigger."
-msgstr "请松开扳机。"
+#: apps/openhouse-overlay/ui.cpp:2873
+msgid "Fully press and release the trigger before retrying."
+msgstr "请完全按下并松开扳机，然后重试。"
 
-#: apps/openhouse-overlay/ui.cpp:2872
+#: apps/openhouse-overlay/ui.cpp:2874
 msgid "Squeeze less."
 msgstr "请减小握力。"
 
-#: apps/openhouse-overlay/ui.cpp:2873
+#: apps/openhouse-overlay/ui.cpp:2875
 msgid "Check the strap and restart for more range."
 msgstr "请检查绑带，增大活动范围后重新开始。"
 
-#: apps/openhouse-overlay/ui.cpp:2874
+#: apps/openhouse-overlay/ui.cpp:2876
 msgid "Hold still."
 msgstr "请保持不动。"
 
-#: apps/openhouse-overlay/ui.cpp:2875
+#: apps/openhouse-overlay/ui.cpp:2877
 msgid "Lift farther."
 msgstr "请抬高一些。"
 
-#: apps/openhouse-overlay/ui.cpp:2876
+#: apps/openhouse-overlay/ui.cpp:2878
 msgid "Return to a gentle grip."
 msgstr "请恢复轻握姿势。"
 
-#: apps/openhouse-overlay/ui.cpp:2877
+#: apps/openhouse-overlay/ui.cpp:2879
 msgid "Too few readings. Move away, approach again and hold."
 msgstr "读数不足。请先移开，再靠近并保持不动。"
 
-#: apps/openhouse-overlay/ui.cpp:2880
+#: apps/openhouse-overlay/ui.cpp:2882
 #, c-format
 msgid "Hold still (%d readings)"
 msgstr "保持不动（已读取 %d 次）"
 
-#: apps/openhouse-overlay/ui.cpp:2883
+#: apps/openhouse-overlay/ui.cpp:2885
 #, c-format
 msgid "Hold in %d s"
 msgstr "%d 秒后保持不动"
 
-#: apps/openhouse-overlay/ui.cpp:2889
+#: apps/openhouse-overlay/ui.cpp:2893
 #, c-format
 msgid "Also moved:%s. Continue if this feels natural."
 msgstr "同时移动的手指：%s。如果感觉自然，请继续。"
 
-#: apps/openhouse-overlay/ui.cpp:2894
+#: apps/openhouse-overlay/ui.cpp:2898
 msgid "Start over"
 msgstr "重新开始"
 
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Preview"
 msgstr "预览"
 
@@ -1928,6 +1928,9 @@ msgstr "拖动：环绕   右键拖动：平移   滚轮：缩放   双击：适
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "地面为估算值：校准地面以获得准确的覆盖范围"
+
+#~ msgid "Release the trigger."
+#~ msgstr "请松开扳机。"
 
 #~ msgid "Held (covered), %.0f s"
 #~ msgstr "保持中（被遮挡），剩余 %.0f 秒"

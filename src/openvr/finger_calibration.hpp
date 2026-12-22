@@ -75,7 +75,7 @@ struct FingerCalibration {
     }
     if (!measuring || r.time - start < .3 - 1e-9) return true;
     if (r.time - start > 4) Reject("sparse");
-    else if (!UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
+    else if (r.triggerUnknown || !UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
     else if (r.sequence) {
       // Only A1 reports refresh trigger touch and grip force.
       if (step == 1 && r.triggerTouch) Reject("trigger");

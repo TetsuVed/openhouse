@@ -170,19 +170,19 @@ msgstr "学習中（%.0f mm、目標 %.0f mm）"
 msgid "No reply. Check the saved status."
 msgstr "応答がありません。保存状態を確認してください。"
 
-#: apps/openhouse-overlay/ui.cpp:301
+#: apps/openhouse-overlay/ui.cpp:302
 msgid "Calibration failed. Check the connection and profile file."
 msgstr "調整に失敗しました。接続と設定ファイルを確認してください。"
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration saved"
 msgstr "調整を保存しました"
 
-#: apps/openhouse-overlay/ui.cpp:308
+#: apps/openhouse-overlay/ui.cpp:309
 msgid "Calibration reset"
 msgstr "調整をリセットしました"
 
-#: apps/openhouse-overlay/ui.cpp:317
+#: apps/openhouse-overlay/ui.cpp:316
 #, c-format
 msgid "%s failed"
 msgstr "%s に失敗しました"
@@ -482,7 +482,7 @@ msgid "Clear name"
 msgstr "名前をクリア"
 
 #: apps/openhouse-overlay/ui.cpp:864
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Save"
 msgstr "保存"
 
@@ -1173,8 +1173,8 @@ msgid "Index controllers"
 msgstr "Index コントローラー"
 
 #: apps/openhouse-overlay/ui.cpp:1856
+#: apps/openhouse-overlay/ui.cpp:2715
 #: apps/openhouse-overlay/ui.cpp:2716
-#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Experimental Index finger tracking"
 msgstr "実験的な Index 指トラッキング"
 
@@ -1183,7 +1183,7 @@ msgid "Smoother fingers that spread apart"
 msgstr "指がなめらかに動き、開くようになります"
 
 #: apps/openhouse-overlay/ui.cpp:1857
-#: apps/openhouse-overlay/ui.cpp:2707
+#: apps/openhouse-overlay/ui.cpp:2706
 msgid "Finger Tracking"
 msgstr "指トラッキング"
 
@@ -1305,12 +1305,12 @@ msgid "Right elbow"
 msgstr "右ひじ"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Left hand"
 msgstr "左手"
 
 #: apps/openhouse-overlay/ui.cpp:1943
-#: apps/openhouse-overlay/ui.cpp:2738
+#: apps/openhouse-overlay/ui.cpp:2737
 msgid "Right hand"
 msgstr "右手"
 
@@ -1743,173 +1743,173 @@ msgid "You can change all of this on the Tracker estimation page later."
 msgstr "あとでトラッカー推定のページで全部変えられます。"
 
 #: apps/openhouse-overlay/ui.cpp:2637
-#: apps/openhouse-overlay/ui.cpp:2705
+#: apps/openhouse-overlay/ui.cpp:2704
 msgid "Back"
 msgstr "戻る"
 
-#: apps/openhouse-overlay/ui.cpp:2714
+#: apps/openhouse-overlay/ui.cpp:2713
 msgid "Update the driver for hand previews."
 msgstr "手を表示するにはドライバーを更新してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2718
+#: apps/openhouse-overlay/ui.cpp:2717
 msgid "Free hand. Finger spread is estimated from controller sensors."
 msgstr "コントローラーを持たない手。指の開きはセンサーから推定します。"
 
-#: apps/openhouse-overlay/ui.cpp:2739
+#: apps/openhouse-overlay/ui.cpp:2738
 msgid "Controller identity unconfirmed. If this persists, reconnect the controller."
 msgstr "コントローラーを識別できません。この状態が続く場合は、コントローラーを再接続してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2742
+#: apps/openhouse-overlay/ui.cpp:2741
 msgid "Disconnected"
 msgstr "未接続"
 
-#: apps/openhouse-overlay/ui.cpp:2786
+#: apps/openhouse-overlay/ui.cpp:2785
 msgid "Skeleton unavailable"
 msgstr "手の骨格を取得できません"
 
-#: apps/openhouse-overlay/ui.cpp:2787
+#: apps/openhouse-overlay/ui.cpp:2786
 msgid "Stale preview"
 msgstr "表示の更新が停止中"
 
-#: apps/openhouse-overlay/ui.cpp:2788
+#: apps/openhouse-overlay/ui.cpp:2787
 msgid "A temporary calibration is active in games."
 msgstr "ゲームに一時的な調整が反映されています。"
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Calibrated"
 msgstr "調整済み"
 
-#: apps/openhouse-overlay/ui.cpp:2789
+#: apps/openhouse-overlay/ui.cpp:2788
 msgid "Not calibrated"
 msgstr "未調整"
 
-#: apps/openhouse-overlay/ui.cpp:2790
+#: apps/openhouse-overlay/ui.cpp:2789
 msgid "Check index_fingers.json and restart the driver."
 msgstr "index_fingers.json を確認し、ドライバーを再起動してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Recalibrate"
 msgstr "再調整"
 
-#: apps/openhouse-overlay/ui.cpp:2793
+#: apps/openhouse-overlay/ui.cpp:2792
 msgid "Calibrate"
 msgstr "調整"
 
-#: apps/openhouse-overlay/ui.cpp:2802
+#: apps/openhouse-overlay/ui.cpp:2801
 msgid "Reset"
 msgstr "リセット"
 
-#: apps/openhouse-overlay/ui.cpp:2824
+#: apps/openhouse-overlay/ui.cpp:2823
 msgid "Reset calibration?"
 msgstr "調整をリセットしますか？"
 
-#: apps/openhouse-overlay/ui.cpp:2826
+#: apps/openhouse-overlay/ui.cpp:2825
 #, c-format
 msgid "Reset %s?"
 msgstr "%s をリセットしますか？"
 
-#: apps/openhouse-overlay/ui.cpp:2836
+#: apps/openhouse-overlay/ui.cpp:2835
 msgid "Calibration interrupted"
 msgstr "調整が中断されました"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Index"
 msgstr "人差し指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Middle"
 msgstr "中指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Ring"
 msgstr "薬指"
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2851
 msgid "Little"
 msgstr "小指"
 
-#: apps/openhouse-overlay/ui.cpp:2854
+#: apps/openhouse-overlay/ui.cpp:2853
 msgid "1. Fit the strap, drum your fingers, then rest naturally."
 msgstr "1. ストラップを合わせ、指を順に動かしてから、自然に握ります。"
 
-#: apps/openhouse-overlay/ui.cpp:2855
+#: apps/openhouse-overlay/ui.cpp:2854
 msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 msgstr "2. 手を開き、グリップとトリガーからすべての指を離します。"
 
-#: apps/openhouse-overlay/ui.cpp:2856
+#: apps/openhouse-overlay/ui.cpp:2855
 msgid "3. Close gently without pulling the trigger or squeezing."
 msgstr "3. トリガーを引かず、力を入れずに軽く握ります。"
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Lift and hold: %s"
 msgstr "4. 上げて保持：%s"
 
-#: apps/openhouse-overlay/ui.cpp:2857
+#: apps/openhouse-overlay/ui.cpp:2856
 #, c-format
 msgid "4. Return and hold: %s"
 msgstr "4. 戻して保持：%s"
 
-#: apps/openhouse-overlay/ui.cpp:2858
+#: apps/openhouse-overlay/ui.cpp:2857
 msgid "5. Preview active in games. Test your hand before saving."
 msgstr "5. ゲームにも反映中です。保存する前に手を動かしてください。"
 
-#: apps/openhouse-overlay/ui.cpp:2859
+#: apps/openhouse-overlay/ui.cpp:2858
 msgid "5. Preview this calibration in games before saving."
 msgstr "5. 保存する前にゲームで調整を試してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2860
+#: apps/openhouse-overlay/ui.cpp:2859
 msgid "Raw proximity"
 msgstr "近接センサーの値"
 
-#: apps/openhouse-overlay/ui.cpp:2871
-msgid "Release the trigger."
-msgstr "トリガーから指を離してください。"
+#: apps/openhouse-overlay/ui.cpp:2873
+msgid "Fully press and release the trigger before retrying."
+msgstr "トリガーを最後まで押して離し、再試行してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2872
+#: apps/openhouse-overlay/ui.cpp:2874
 msgid "Squeeze less."
 msgstr "握る力を弱めてください。"
 
-#: apps/openhouse-overlay/ui.cpp:2873
+#: apps/openhouse-overlay/ui.cpp:2875
 msgid "Check the strap and restart for more range."
 msgstr "ストラップを確認し、可動域を広げて最初からやり直してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2874
+#: apps/openhouse-overlay/ui.cpp:2876
 msgid "Hold still."
 msgstr "そのまま保持してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2875
+#: apps/openhouse-overlay/ui.cpp:2877
 msgid "Lift farther."
 msgstr "もっと高く上げてください。"
 
-#: apps/openhouse-overlay/ui.cpp:2876
+#: apps/openhouse-overlay/ui.cpp:2878
 msgid "Return to a gentle grip."
 msgstr "軽く握った状態に戻してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2877
+#: apps/openhouse-overlay/ui.cpp:2879
 msgid "Too few readings. Move away, approach again and hold."
 msgstr "測定値が不足しています。一度離し、もう一度近づけて保持してください。"
 
-#: apps/openhouse-overlay/ui.cpp:2880
+#: apps/openhouse-overlay/ui.cpp:2882
 #, c-format
 msgid "Hold still (%d readings)"
 msgstr "そのまま保持（%d 回測定）"
 
-#: apps/openhouse-overlay/ui.cpp:2883
+#: apps/openhouse-overlay/ui.cpp:2885
 #, c-format
 msgid "Hold in %d s"
 msgstr "あと %d 秒で測定"
 
-#: apps/openhouse-overlay/ui.cpp:2889
+#: apps/openhouse-overlay/ui.cpp:2893
 #, c-format
 msgid "Also moved:%s. Continue if this feels natural."
 msgstr "一緒に動いた指：%s。自然な動きなら続けてください。"
 
-#: apps/openhouse-overlay/ui.cpp:2894
+#: apps/openhouse-overlay/ui.cpp:2898
 msgid "Start over"
 msgstr "最初から"
 
-#: apps/openhouse-overlay/ui.cpp:2902
+#: apps/openhouse-overlay/ui.cpp:2906
 msgid "Preview"
 msgstr "プレビュー"
 
@@ -1928,6 +1928,9 @@ msgstr "ドラッグ：回転 / 右ドラッグ：移動 / ホイール：拡大
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "床は推定値です: 正確なカバー範囲には床をキャリブレーションしてください"
+
+#~ msgid "Release the trigger."
+#~ msgstr "トリガーから指を離してください。"
 
 #~ msgid "Held (covered), %.0f s"
 #~ msgstr "保持中（隠れている）、残り %.0f 秒"
