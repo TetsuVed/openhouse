@@ -489,6 +489,25 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   input->OnInput(a, zero);
   ASSERT_TRUE(source->Fingers(a).ready);
   EXPECT_FALSE(source->Fingers(b).ready);
+
+  // A button and successive A1s can arrive between IMU ticks, on separate driver iterations.
+  input->OnInput(b, button);
+  updates = source->UpdatesWithFingers(&connections);
+  ASSERT_EQ(updates.at(1).serial, b);
+  ASSERT_TRUE(updates[1].input);
+  const auto cached = *updates[1].input;
+  EXPECT_EQ(cached.fingerIndex, 0);
+  const auto attachment = connections.at(1).epoch;
+  for (int value : {255, 51}) {
+    auto sample = zero;
+    sample.extended[5] = value;
+    input->OnInput(b, sample);
+    updates = source->UpdatesWithFingers(&connections);
+    ASSERT_TRUE(updates[1].input);
+    ASSERT_EQ(updates[1].input->hostTime, cached.hostTime);
+    EXPECT_EQ(connections[1].epoch, attachment);
+    EXPECT_DOUBLE_EQ(connections[1].SkeletonInput(updates[1], cached).fingerIndex, value / 255.);
+  }
   ASSERT_TRUE(source->SelectFingers(a, source->Fingers(a).epoch));
   FingerBatch batch;
   input->OnInput(b, zero);

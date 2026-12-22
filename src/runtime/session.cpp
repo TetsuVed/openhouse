@@ -648,9 +648,12 @@ class SessionImpl final : public Session, public InputSinkBase, public FingerSou
   bool lh2Placed_ = false;    // a 2.0 station in the room in use (UpdateMixedRoom)
   double lastScout_ = -1e300;
   std::deque<SessionEvent> events_;
+  bool Live(const Device& d) const { return d.attached && now_ - d.lastData < 1.0; }
   FingerConnection Connection(const Device& d) const {
+    return Connection(d, Live(d) && Enabled(d.info.serial));
+  }
+  static FingerConnection Connection(const Device& d, bool live) {
     if (!d.input || d.info.role != DeviceRole::Controller || d.info.controllerType != ControllerType::Index) return {};
-    const bool live = d.attached && Enabled(d.info.serial) && now_ - d.lastData < 1.0;
     return {d.fingerEpoch, live, live && d.haveFingers};
   }
   void ClearSelection() {
@@ -2409,7 +2412,7 @@ SessionSnapshot SessionImpl::Snapshot() const {
     if (!d.tracker) continue;  // receivers / devices without a usable tracking config
     DeviceState s;
     s.info = d.info;
-    s.info.connected = d.preinitConnected || (d.attached && now_ - d.lastData < 1.0);
+    s.info.connected = d.preinitConnected || Live(d);
     s.info.enabled = Enabled(id);
     s.info.imuDisabled = disableImuDevices_.count(id) > 0;
     s.info.holdCovered = !holdCoveredExcept_.count(id);
@@ -2469,13 +2472,14 @@ std::vector<DeviceUpdate> SessionImpl::UpdatesWithFingers(std::vector<FingerConn
   if (connections) connections->clear();
   for (const auto& [id, d] : devices_) {
     if (!d.tracker) continue;
-    if (connections) connections->push_back(Connection(d));
     DeviceUpdate u;
     u.serial = id;
     u.role = d.info.role;
     // As Snapshot(): a preinitialized device shows connected (not tracking) before it attaches.
-    u.connected = d.preinitConnected || (d.attached && now_ - d.lastData < 1.0);
+    const bool live = Live(d);
+    u.connected = d.preinitConnected || live;
     u.enabled = Enabled(id);
+    if (connections) connections->push_back(Connection(d, live && u.enabled));
     u.batteryPercent = d.info.batteryPercent;
     u.charging = d.info.charging;
     u.pose = MakePose(d);

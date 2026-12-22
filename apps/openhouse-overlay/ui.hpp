@@ -35,7 +35,7 @@ class Ui {
   void CommitTrackerName(std::string_view name, uint64_t edit);
   void CancelTrackerName(uint64_t edit);
 
-  void Poll(double now);                // telemetry, replies
+  void Poll(double now, bool hidden = false);  // telemetry, replies
   void Draw(float width, float height);  // one frame, inside ImGui::NewFrame/Render
   bool QuitRequested() const { return quit_; }
   // Repeaters with low signal that aren't helping for 5 s ("X and Y have low signal, bring them closer"), once

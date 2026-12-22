@@ -636,14 +636,15 @@ class Device : public ITrackedDeviceServerDriver {
   lh::runtime::FingerConnection connection;
 
   void SetProfile(std::optional<lh::openvr::FingerProfile> profile) {
-    skeleton_.SetProfile(profile);
+    fingerProfile_ = profile;
+    profilePending_ = true;
     fingerFrame.time = -1;
   }
 
   bool FingerConnected() const { return Active() && connection.attached && info_.role == lh::DeviceRole::Controller &&
                                       info_.controllerType == lh::ControllerType::Index; }
   void ResetFingerFrame() {
-    skeleton_.ResetFingers();
+    resetFingers_ = true;
     fingerFrame.time = -1;
   }
   bool SkeletonLeft() const { return info_.controllerRole == "left_hand"; }
@@ -709,8 +710,6 @@ class Device : public ITrackedDeviceServerDriver {
       haveHeld_ = false;  // switched off: it comes back wherever it is
     }
     if (p.deviceIsConnected != connectedProps_) {
-      if (info_.role == lh::DeviceRole::Controller && info_.controllerType == lh::ControllerType::Index)
-        ResetFingerFrame();
       connectedProps_ = p.deviceIsConnected;
       SetConnectedProperties(connectedProps_);
     }
@@ -740,7 +739,8 @@ class Device : public ITrackedDeviceServerDriver {
     if (info_.role == lh::DeviceRole::Controller || u.input || hadInput_) {
       if (u.input && p.deviceIsConnected) { UpdateInputs(*u.input, now); hadInput_ = true; }
       else if (hadInput_) { lh::ControllerInput neutral; neutral.hostTime = now; UpdateInputs(neutral, now); hadInput_ = false; }
-      if (info_.role == lh::DeviceRole::Controller && now - lastSkeletonSent_ >= kSkeletonInterval) SendSkeleton(now);
+      if (info_.role == lh::DeviceRole::Controller && now - lastSkeletonSent_ >= kSkeletonInterval)
+        SendSkeleton(now, connection.SkeletonInput(u, skeletonInput_));
     }
   }
 
@@ -1274,12 +1274,17 @@ class Device : public ITrackedDeviceServerDriver {
     return std::array<double, 4>{h.w(), h.x(), h.y(), h.z()};
   }
 
-  void SendSkeleton(double now) {
+  void SendSkeleton(double now, const lh::ControllerInput& latest) {
     if (!skeletonHandle_ && !skeletonOtherHandle_) return;
+    // Activate can still be loading the skeleton when the driver queues a profile or reconnect.
+    if (profilePending_ || resetFingers_) {
+      skeleton_.SetProfile(fingerProfile_, resetFingers_);
+      profilePending_ = resetFingers_ = false;
+    }
     const double dt = lastSkeletonSent_ < -1e299 ? 0 : now - lastSkeletonSent_;
     lastSkeletonSent_ = now;
+    lh::ControllerInput in = latest;
     // A wand's buttons as the fingers they stand for: trigger -> index, grip -> the other three.
-    lh::ControllerInput in = skeletonInput_;
     if (info_.controllerType == lh::ControllerType::ViveWand) {
       in.fingerIndex = float(in.trigger);
       in.triggerTouch = in.trigger > 0.05 || in.triggerClick;
@@ -1375,7 +1380,7 @@ class Device : public ITrackedDeviceServerDriver {
     auto* in = ComponentInput();
     if (skeletonHandle_ || skeletonOtherHandle_) {
       skeletonInput_ = s;
-      SendSkeleton(now);
+      SendSkeleton(now, s);
     }
     for (int i = 0; i < InputCount; ++i) {
       if (handles_[i] == k_ulInvalidInputComponentHandle || (sent_[i] && values[i] == last_[i])) continue;
@@ -1465,6 +1470,8 @@ class Device : public ITrackedDeviceServerDriver {
   double lastFingerDiagnostic_ = -1e300;
   lh::ControllerInput skeletonInput_;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
+  std::optional<lh::openvr::FingerProfile> fingerProfile_;
+  bool profilePending_ = false, resetFingers_ = false;
   bool wantJoints_ = false;
   const char* fingerMode_ = "disabled";
   lh::openvr::HandSkeleton::Joints joints_{};

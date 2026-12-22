@@ -51,9 +51,9 @@ class HandSkeleton {
     if (on != experimental_) { state_.splayEstimationSolver = {}; }
     experimental_ = on;
   }
-  void ResetFingers() { state_.splayEstimationSolver = {}; }
-  void SetProfile(std::optional<FingerProfile> profile) {
-    if (profile != profile_) state_.splayEstimationSolver.ResetMapping();
+  void SetProfile(std::optional<FingerProfile> profile, bool reconnect = false) {
+    if (reconnect) state_.splayEstimationSolver = {};
+    else if (profile != profile_) state_.splayEstimationSolver.ResetMapping();
     profile_ = profile;
   }
   bool Personalized() const { return experimental_ && profile_.has_value(); }

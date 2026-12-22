@@ -19,6 +19,15 @@ struct FingerState {
   std::array<float, 4> raw{}, curl{}, splay{};
   Joints joints{};
 
+  // Wrist-relative joints to screen offsets in units of preview height.
+  static std::array<float, 2> Project(const Joints& from, const Joints& to, int i, float t, bool left) {
+    auto coord = [&](int k) { return std::lerp(from[i][k], to[i][k], t); };
+    const float side = left ? -1.f : 1.f;
+    const float depth = side * coord(0), y = coord(1), z = coord(2);
+    return {side*4*(.72f*z - .69f*y + .18f*depth + .028f),
+            .88f + 4*(.72f*y + .69f*z - .26f*depth)};
+  }
+
   bool Left(std::string_view role) const { return left.value_or(role == "left_hand"); }
 
   bool Ended(uint64_t expected, double stateAge, bool pending) const {
@@ -109,7 +118,16 @@ struct FingerReset {
 struct FingerGuide {
   int step = -1;
   double cue = 0;
-  bool previewRequested = false;
+  bool previewRequested = false, closing = false;
+
+  void Restart() { *this = {.closing = closing}; }
+
+  // Wait for the command's reply (and possibly a new generation), even across a quick reopen.
+  bool CancelOnExit(bool leaving, bool active, bool pending) {
+    const bool cancel = active && (leaving || closing);
+    closing = cancel && pending;
+    return cancel && !pending;
+  }
 
   void Follow(const FingerState& state, double now) {
     if (state.step != step) {

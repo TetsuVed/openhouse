@@ -30,6 +30,11 @@ struct FingerConnection {
   uint64_t epoch = 0;
   bool attached = false, ready = false;
   bool operator==(const FingerConnection&) const = default;
+
+  // A button and a later A1 can share one IMU timestamp, so the action cache can lag.
+  const ControllerInput& SkeletonInput(const DeviceUpdate& update, const ControllerInput& cached) const {
+    return ready && update.input ? *update.input : cached;
+  }
 };
 
 struct FingerSource {

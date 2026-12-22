@@ -273,7 +273,7 @@ void Ui::Send(const std::string& text, const std::string& what) {
   pending_[id] = what;
 }
 
-void Ui::Poll(double now) {
+void Ui::Poll(double now, bool hidden) {
   now_ = now;
   client_.Poll(now);
   PollBaseChannels();
@@ -302,7 +302,7 @@ void Ui::Poll(double now) {
         if (!fingerGuide_.KeepAfterRejection(fingerAction_, now)) fingerSerial_.clear();
       } else if (fingerAction_ == "start" || fingerAction_ == "retry") {
         ++fingerGeneration_;
-        fingerGuide_ = {};
+        fingerGuide_.Restart();
         fingerSent_ = fingerAlive_ = now;
       } else if (fingerAction_ == "save" || fingerAction_ == "reset" || fingerAction_ == "cancel") {
         if (fingerAction_ != "cancel") Toast(fingerAction_ == NOTR("save") ? TR("Calibration saved") : TR("Calibration reset"));
@@ -316,6 +316,8 @@ void Ui::Poll(double now) {
     if (r.ok) Toast(what);
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
   }
+  if (fingerGuide_.CancelOnExit(hidden || !fingerPage_, !fingerSerial_.empty(), fingerPending_ != 0))
+    FingerCommand("cancel");
   if (inVR_) {
     // The covered body's height, measured standing: the worn headset's eye height, upright and still. The driver
     // publishes bodyHeightMeasuredCm, so an older one (which would refuse it) is never sent it.
@@ -350,10 +352,7 @@ void Ui::Draw(float width, float height) {
   ImGui::BeginChild("page", ImVec2(0, body), ImGuiChildFlags_None);
   ImGui::PopStyleColor();
   if (page_ != Page::Settings) fingerPage_ = false;
-  if (!fingerPage_) {
-    ConfirmFingerReset();
-    if (!fingerSerial_.empty() && !fingerPending_) FingerCommand("cancel");
-  }
+  if (!fingerPage_) ConfirmFingerReset();
   switch (page_) {
     case Page::Overview: Overview(); break;
     case Page::Devices: Devices(); break;
@@ -2677,13 +2676,10 @@ static void DrawHand(const viewer::FingerState::Joints& from, const viewer::Fing
   float w = ImGui::GetContentRegionAvail().x, h = std::min(w, ImGui::GetFontSize() * 14);
   ImGui::Dummy({w, h});
   auto* draw = ImGui::GetWindowDrawList();
-  const float side = left ? -1.f : 1.f;
   ImVec2 points[26];
   for (int i = 1; i <= 25; ++i) {
-    auto coord = [&](int k) { return std::lerp(from[i-1][k], to[i-1][k], t); };
-    const float depth = side * coord(0), y = coord(1), z = coord(2);
-    points[i] = {origin.x + w*.5f + side*h*4*(.72f*z - .69f*y + .18f*depth + .028f),
-                 origin.y + h*(.88f + 4*(.72f*y + .69f*z - .26f*depth))};
+    auto [x, y] = viewer::FingerState::Project(from, to, i-1, t, left);
+    points[i] = {origin.x + w*.5f + h*x, origin.y + h*y};
   }
   auto color = [&](ImVec4 c) { if (stale) c.w *= .34f; return ImGui::GetColorU32(c); };
   const auto palm = color({.23f,.40f,.54f,1});
@@ -2836,7 +2832,7 @@ void Ui::FingerInterrupted() {
 }
 
 void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale) {
-  if (fingerSerial_.empty()) return;
+  if (fingerSerial_.empty() || fingerGuide_.closing || (fingerPending_ && fingerAction_ == "cancel")) return;
   if (!active || !enabled || stale) {
     if (!fingerPending_ && now_ - fingerSent_ > .5) {
       FingerCommand("cancel");
