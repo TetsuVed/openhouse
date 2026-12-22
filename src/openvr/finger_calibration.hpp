@@ -41,7 +41,7 @@ struct FingerCalibration {
   const char* error = "";
   bool measuring = false, haveRaw = false, preview = false;
   size_t count = 0;
-  double start = 0, first = 0, last = 0;
+  double start = 0, first = 0, last = 0, rawTime = 0;
   uint64_t sequence = 0;
   std::array<FingerValues, 1024> samples;
 
@@ -70,6 +70,7 @@ struct FingerCalibration {
     if (r.sequence) {
       sequence = r.sequence;
       raw = r.proximity;
+      rawTime = r.time;
       haveRaw = std::all_of(raw.begin(), raw.end(), UnitReading);
     }
     if (!measuring || r.time - start < .3 - 1e-9) return true;
