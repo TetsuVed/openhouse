@@ -299,7 +299,7 @@ void Ui::Poll(double now, bool hidden) {
           continue;
         }
         Toast(TR("Calibration failed. Check the connection and profile file."), true);
-        if (!fingerGuide_.KeepAfterRejection(fingerAction_, now)) fingerSerial_.clear();
+        if (!fingerGuide_.KeepAfterRejection(fingerAction_, now, HostClockSeconds())) fingerSerial_.clear();
       } else if (fingerAction_ == "start" || fingerAction_ == "retry") {
         ++fingerGeneration_;
         fingerGuide_.Restart();
@@ -2828,7 +2828,7 @@ void Ui::ConfirmFingerReset(bool valid, bool open) {
 }
 
 void Ui::FingerInterrupted() {
-  Toast(TR("Calibration interrupted"), true);
+  if (!fingerGuide_.rejectedSave) Toast(TR("Calibration interrupted"), true);
 }
 
 void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale) {
@@ -2842,7 +2842,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   }
   const auto& f = *active;
   if (!fingerPending_ && now_ - fingerAlive_ >= 1) FingerCommand("keepAlive");
-  fingerGuide_.Follow(f, now_);
+  fingerGuide_.Follow(f, now_, client_.Current().time);
   auto& cue = fingerGuide_.cue;
   const char* names[] = {TR("Index"), TR("Middle"), TR("Ring"), TR("Little")};
   ImGui::SeparatorText(fingerSerial_.c_str());

@@ -100,6 +100,34 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
       }
     }
     hand.SetExperimental(true);
+    stock.SetExperimental(true);
+    for (bool closed : {false, true}) {
+      const auto& endpoint = closed ? profile.closed : profile.open;
+      lh::ControllerInput sample;
+      sample.fingerIndex = endpoint[0];
+      sample.fingerMiddle = endpoint[1];
+      sample.fingerRing = endpoint[2];
+      sample.fingerPinky = endpoint[3];
+      for (double travel : {0., .05, .25, .5, 1.}) {
+        sample.trigger = travel;
+        sample.gripForce = 1 - travel;
+        sample.thumbstickTouch = travel < .5;
+        sample.trackpadTouch = !sample.thumbstickTouch;
+        auto mapped = sample;
+        // The open index still cues approach below the default curl threshold.
+        mapped.fingerIndex = closed ? 1 : sample.fingerIndex;
+        mapped.fingerMiddle = mapped.fingerRing = mapped.fingerPinky = closed ? 1 : 0;
+        for (bool held : {true, false}) {
+          auto a = hand.Evaluate(sample, held), b = stock.Evaluate(mapped, held);
+          EXPECT_EQ(std::memcmp(a.data(), b.data(), sizeof a), 0)
+              << "left=" << left << " held=" << held << " closed=" << closed << " trigger=" << travel;
+          if (!closed && travel == 0) {
+            const auto unmapped = stock.Evaluate(sample, held);
+            EXPECT_NE(std::memcmp(a.data(), unmapped.data(), sizeof a), 0);
+          }
+        }
+      }
+    }
     hand.Update(in, .01);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(0), 0);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(1), 1);
@@ -443,22 +471,44 @@ TEST(Fingers, OverlayStateAndCommandRecovery) {
   ++state.generation;
   EXPECT_FALSE(reset.Matches("A", state, 42));
   FingerGuide guide;
-  guide.Follow(state, 10);
-  guide.Follow(state, 12);
+  guide.Follow(state, 10, 10);
+  guide.Follow(state, 12, 12);
   EXPECT_FALSE(guide.CaptureDue(14, false));
   EXPECT_FALSE(guide.CaptureDue(15, true));
   EXPECT_TRUE(guide.CaptureDue(15, false));
-  EXPECT_TRUE(guide.KeepAfterRejection("capture", 15));
+  EXPECT_TRUE(guide.KeepAfterRejection("capture", 15, 15));
   EXPECT_FALSE(guide.CaptureDue(16, false));
   EXPECT_TRUE(guide.CaptureDue(17, false));
   state.step = 1;
-  guide.Follow(state, 18);
+  guide.Follow(state, 18, 18);
   EXPECT_EQ(guide.cue, 20);
-  EXPECT_TRUE(guide.KeepAfterRejection("retry", 18));
-  EXPECT_FALSE(guide.KeepAfterRejection("start", 18));
+  EXPECT_TRUE(guide.KeepAfterRejection("retry", 18, 18));
+  EXPECT_FALSE(guide.KeepAfterRejection("start", 18, 18));
   guide.previewRequested = true;
-  EXPECT_TRUE(guide.KeepAfterRejection("preview", 18));
+  EXPECT_TRUE(guide.KeepAfterRejection("preview", 18, 18));
   EXPECT_FALSE(guide.previewRequested);
+}
+
+TEST(Fingers, FailedSaveKeepsErrorUntilDraftConfirmedActive) {
+  using namespace openhouse::viewer;
+  FingerState preview, ended;
+  preview.step = 11;
+  preview.preview = true;
+  ended.generation = preview.generation + 1;
+  for (bool statusFirst : {true, false}) {
+    FingerGuide guide;
+    if (statusFirst) EXPECT_FALSE(ended.Ended(preview.generation, 0, true));
+    ASSERT_TRUE(guide.KeepAfterRejection("save", 10, 4));
+    if (!statusFirst) guide.Follow(preview, 10.01, 3.99);
+    ASSERT_TRUE(ended.Ended(preview.generation, 0, false));
+    EXPECT_TRUE(guide.rejectedSave);
+    guide.Restart();
+    EXPECT_FALSE(guide.rejectedSave);
+  }
+  FingerGuide retry;
+  ASSERT_TRUE(retry.KeepAfterRejection("save", 10, 4));
+  retry.Follow(preview, 10.1, 4.05);
+  EXPECT_FALSE(retry.rejectedSave);  // A later interruption should be reported normally.
 }
 
 TEST(Fingers, HideCancelsDraftAcrossReopen) {

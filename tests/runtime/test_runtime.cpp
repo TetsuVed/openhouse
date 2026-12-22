@@ -506,7 +506,8 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
     ASSERT_TRUE(updates[1].input);
     ASSERT_EQ(updates[1].input->hostTime, cached.hostTime);
     EXPECT_EQ(connections[1].epoch, attachment);
-    EXPECT_DOUBLE_EQ(connections[1].SkeletonInput(updates[1], cached).fingerIndex, value / 255.);
+    EXPECT_DOUBLE_EQ(connections[1].SkeletonInput(updates[1], cached, true).fingerIndex, value / 255.);
+    EXPECT_EQ(&connections[1].SkeletonInput(updates[1], cached, false), &cached);
   }
   ASSERT_TRUE(source->SelectFingers(a, source->Fingers(a).epoch));
   FingerBatch batch;

@@ -740,7 +740,7 @@ class Device : public ITrackedDeviceServerDriver {
       if (u.input && p.deviceIsConnected) { UpdateInputs(*u.input, now); hadInput_ = true; }
       else if (hadInput_) { lh::ControllerInput neutral; neutral.hostTime = now; UpdateInputs(neutral, now); hadInput_ = false; }
       if (info_.role == lh::DeviceRole::Controller && now - lastSkeletonSent_ >= kSkeletonInterval)
-        SendSkeleton(now, connection.SkeletonInput(u, skeletonInput_));
+        SendSkeleton(now, &u);
     }
   }
 
@@ -1274,7 +1274,7 @@ class Device : public ITrackedDeviceServerDriver {
     return std::array<double, 4>{h.w(), h.x(), h.y(), h.z()};
   }
 
-  void SendSkeleton(double now, const lh::ControllerInput& latest) {
+  void SendSkeleton(double now, const lh::DeviceUpdate* update = nullptr) {
     if (!skeletonHandle_ && !skeletonOtherHandle_) return;
     // Activate can still be loading the skeleton when the driver queues a profile or reconnect.
     if (profilePending_ || resetFingers_) {
@@ -1283,7 +1283,8 @@ class Device : public ITrackedDeviceServerDriver {
     }
     const double dt = lastSkeletonSent_ < -1e299 ? 0 : now - lastSkeletonSent_;
     lastSkeletonSent_ = now;
-    lh::ControllerInput in = latest;
+    const bool experimental = info_.controllerType == lh::ControllerType::Index && g_experimentalFingers;
+    lh::ControllerInput in = update ? connection.SkeletonInput(*update, skeletonInput_, experimental) : skeletonInput_;
     // A wand's buttons as the fingers they stand for: trigger -> index, grip -> the other three.
     if (info_.controllerType == lh::ControllerType::ViveWand) {
       in.fingerIndex = float(in.trigger);
@@ -1296,7 +1297,7 @@ class Device : public ITrackedDeviceServerDriver {
       if (const auto q = HeadOrientation()) skeleton->SetOrientation(*q);
       skeleton->SetStickDeadzone(stickDeadzone_.load());
       // A wand has no finger sensors: always the stock hand.
-      skeleton->SetExperimental(g_experimentalFingers && info_.controllerType == lh::ControllerType::Index);
+      skeleton->SetExperimental(experimental);
       skeleton->Update(in, dt);
       // Record finger inputs and estimates at up to 20 Hz, only during a recording.
       if (skeleton == &skeleton_ && skeleton->Experimental() && g_recorder.On() &&
@@ -1380,7 +1381,7 @@ class Device : public ITrackedDeviceServerDriver {
     auto* in = ComponentInput();
     if (skeletonHandle_ || skeletonOtherHandle_) {
       skeletonInput_ = s;
-      SendSkeleton(now, s);
+      SendSkeleton(now);
     }
     for (int i = 0; i < InputCount; ++i) {
       if (handles_[i] == k_ulInvalidInputComponentHandle || (sent_[i] && values[i] == last_[i])) continue;
