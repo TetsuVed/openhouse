@@ -75,10 +75,12 @@ struct FingerCalibration {
     }
     if (!measuring || r.time - start < .3 - 1e-9) return true;
     if (r.time - start > 4) Reject("sparse");
-    else if (!UnitReading(r.trigger) || r.trigger > .05 || r.click || (step == 1 && r.triggerTouch)) Reject("trigger");
-    else if (!UnitReading(r.grip) || r.grip > .35) Reject("grip");
+    else if (!UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
     else if (r.sequence) {
-      if (!haveRaw || count == samples.size()) Reject("invalid");
+      // Only A1 reports refresh trigger touch and grip force.
+      if (step == 1 && r.triggerTouch) Reject("trigger");
+      else if (!UnitReading(r.grip) || r.grip > .35) Reject("grip");
+      else if (!haveRaw || count == samples.size()) Reject("invalid");
       else {
         if (!count) first = r.time;
         samples[count++] = raw;

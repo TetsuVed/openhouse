@@ -285,9 +285,50 @@ TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
   c.Begin(r.time);
   r.time += .4;
   r.trigger = .05;
+  r.click = true;
+  ASSERT_TRUE(c.Receive(r));
+  EXPECT_STREQ(c.error, "trigger");
+  c.Begin(r.time);
+  r.time += .4;
+  r.sequence = c.sequence + 1;
+  r.click = false;
   r.grip = .36;
   ASSERT_TRUE(c.Receive(r));
   EXPECT_STREQ(c.error, "grip");
+}
+
+TEST(Fingers, ButtonAfterSettlingDoesNotRecheckCachedA1) {
+  for (bool touch : {false, true}) {
+    FingerCalibration c{};
+    c.step = 1;
+    c.Begin(0);
+    lh::runtime::FingerReport r{};
+    r.time = .28;
+    r.sequence = 1;
+    r.triggerTouch = touch;
+    r.grip = touch ? 0 : .36;
+    ASSERT_TRUE(c.Receive(r));
+    r.time = .31;
+    r.sequence = 0;
+    ASSERT_TRUE(c.Receive(r));
+    EXPECT_TRUE(c.measuring);
+    EXPECT_EQ(c.count, 0u);
+    for (int i = 0; i < 5; ++i) {
+      lh::runtime::FingerReport good{};
+      good.sequence = i + 2;
+      good.time = .35 + .125 * i;
+      ASSERT_TRUE(c.Receive(good));
+    }
+    EXPECT_EQ(c.count, 5u);
+    EXPECT_EQ(c.step, 2);
+
+    c.step = 1;
+    c.Begin(1);
+    r.time = 1.31;
+    r.sequence = 7;
+    ASSERT_TRUE(c.Receive(r));
+    EXPECT_STREQ(c.error, touch ? "trigger" : "grip");
+  }
 }
 
 struct Source : lh::runtime::FingerSource {
@@ -462,6 +503,28 @@ TEST(Fingers, LeaseAndTransitions) {
   source.attached = false;
   setup.Poll(source, 2, 2, profiles, frame);
   EXPECT_FALSE(setup.client);
+}
+
+TEST(Fingers, OnlyAcceptedRestartsRenewTheLease) {
+  Source source;
+  FingerSetup setup;
+  FingerFrame frame{1, 10};
+  auto command = [&](const char* action, double clock, uint64_t client = 1, unsigned step = 0) {
+    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+                          {"generation", setup.generation}, {"step", step}},
+                         client, 10 + clock, clock, true, source, {}, {}, frame, source.Fingers("A"));
+  };
+  ASSERT_TRUE(command("start", 0));
+  for (double clock : {.8, 1.6, 2.4}) ASSERT_TRUE(command("retry", clock));
+  setup.Poll(source, 13.1, 3.1, {}, frame);
+  ASSERT_EQ(setup.client, 1u);
+  EXPECT_FALSE(command("retry", 3.2, 2));
+  EXPECT_FALSE(command("retry", 4, 1, 1));
+  setup.Poll(source, 15.39, 5.39, {}, frame);
+  EXPECT_EQ(setup.client, 1u);
+  EXPECT_FALSE(command("retry", 5.4));
+  setup.Poll(source, 15.4, 5.4, {}, frame);
+  EXPECT_EQ(setup.client, 0u);
 }
 
 TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {

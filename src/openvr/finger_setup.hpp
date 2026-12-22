@@ -127,6 +127,7 @@ struct FingerSetup {
     // A hold can finish while Start over is in flight. It still targets the same draft.
     if (action == "retry" && (j.at("step") == hold.step || (hold.step && j.at("step") == hold.step - 1))) {
       Discard(profiles, &frame);
+      renewed = clock;
     } else if (j.at("step") != hold.step) return false;
     else if (action == "capture" && !hold.measuring && hold.step < hold.kVerified) {
       hold.Begin(now);
