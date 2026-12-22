@@ -272,6 +272,8 @@ struct Sink : lh::InputSinkBase, lh::usb::InputDelivery {
   int imuSamples = 0, warns = 0;
   double holdSeconds = 0;   // SetHoldCovered's time, 0 with the hold off
   double CoveredHoldSeconds() const override { return holdSeconds; }
+  int battery = -1;
+  void OnBattery(const lh::DeviceId&, const lh::BatteryReport& r) override { battery = r.raw; }
   void OnImu(const lh::DeviceId&, const lh::ImuSample&) override { ++imuSamples; }
   void OnDeviceAttached(const lh::DeviceId& id, const std::string&) override { attached.push_back(id); }
   // SessionImpl forwards detach notifications to the transport.
@@ -663,6 +665,104 @@ TEST_F(Doorman, IndexInputRequiresTheEntireA1Record) {
       }
     }
   }
+}
+
+std::vector<uint8_t> Packed(uint8_t slot, uint8_t seq, uint8_t first, const std::vector<uint8_t>& data) {
+  std::vector<uint8_t> report{0x82, slot, uint8_t(data.size()), seq, first};
+  report.insert(report.end(), data.begin(), data.end());
+  return report;
+}
+
+// [length][Index frame], three bytes short of a complete A1.
+const std::vector<uint8_t> kPartialIndex{21, 'n', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xa1, 0, 0, 0, 0};
+
+TEST_F(Doorman, PackedTruncationCannotBorrowTheNextItem) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  auto truncated = Packed(1, 7, 0, kPartialIndex);
+  truncated[2] = 22;
+  Queue("A1", truncated);
+  Queue("A1", Packed(1, 8, 0, {2, 'B', 50}));
+  Step();
+  EXPECT_TRUE(sink.inputs.empty());
+  EXPECT_EQ(sink.battery, 50);
+
+  // A short header or payload invalidates even a previously valid partial item.
+  for (int n : {2, 3, 4, 5, 8}) {
+    Queue("A1", Packed(1, 9, 0, kPartialIndex));
+    auto bad = Packed(1, 10, 0, {2, 'B', 90, 1});
+    bad.resize(n);
+    Queue("A1", bad);
+    Queue("A1", Packed(1, 10, 0xff, {1, 2, 3}));
+    Step();
+    EXPECT_TRUE(sink.inputs.empty()) << n;
+    EXPECT_EQ(sink.battery, 50) << n;
+  }
+}
+
+TEST_F(Doorman, PackedSequenceCountsReportsNotSensorChanges) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  auto item = kPartialIndex;
+  item.insert(item.end(), {0, 0, 0});
+  Queue("A1", Packed(1, 255, 0, item));
+  Queue("A1", Packed(1, 255, 0, item));
+  Step();
+  EXPECT_EQ(sink.inputs.size(), 1u);
+  for (int seq : {0, 1, 2}) {
+    Queue("A1", Packed(1, seq, 0, item));
+    Step();
+  }
+  ASSERT_EQ(sink.inputs.size(), 4u);
+  for (const auto& input : sink.inputs)
+    EXPECT_EQ(input.second.extended, (std::array<uint8_t, 8>{0xa1}));
+}
+
+TEST_F(Doorman, PackedContinuationsRespectFirstItemAndSequenceGaps) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  Queue("A1", Packed(1, 254, 0, kPartialIndex));
+  Queue("A1", Packed(1, 255, 0xff, {11}));
+  Queue("A1", Packed(1, 255, 0xff, {11}));  // duplicate must preserve the partial
+  Queue("A1", Packed(1, 0, 2, {12, 13, 2, 'B', 51}));
+  Step();
+  ASSERT_EQ(sink.inputs.size(), 1u);
+  EXPECT_EQ(sink.inputs.back().second.extended, (std::array<uint8_t, 8>{0xa1, 0, 0, 0, 0, 11, 12, 13}));
+  EXPECT_EQ(sink.battery, 51);
+
+  Queue("A1", Packed(1, 1, 0, kPartialIndex));
+  Queue("A1", Packed(1, 2, 0, {2, 'B', 52}));  // a new item, not the missing three bytes
+  Step();
+  EXPECT_EQ(sink.battery, 52);
+  Queue("A1", Packed(1, 3, 0, kPartialIndex));
+  Queue("A1", Packed(1, 4, 0xff, {1, 2, 3, 4}));  // too many bytes for a continuation
+  Queue("A1", Packed(1, 5, 0, kPartialIndex));
+  Queue("A1", Packed(1, 7, 3, {1, 2, 3, 2, 'B', 53}));  // lost report, skip the prefix
+  Step();
+  EXPECT_EQ(sink.inputs.size(), 1u);
+  EXPECT_EQ(sink.battery, 53);
+}
+
+TEST_F(Doorman, PackedStateResetsOnlyForTheDisconnectedSlot) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  Connect("A", 2, kA2, 0b110);
+  Queue("A1", Packed(1, 7, 0, kPartialIndex));
+  Queue("A2", Packed(2, 7, 0, kPartialIndex));
+  Step();
+  Queue("A0", Live(0b100));
+  Step();
+  Connect("A", 1, kB1, 0b110);
+  Queue("A1", Packed(1, 7, 0, {2, 'B', 55}));  // replacement restarts on the same sequence
+  Queue("A2", Packed(2, 8, 0xff, {1, 2, 3}));
+  Step();
+  EXPECT_EQ(sink.battery, 55);
+  ASSERT_EQ(sink.inputs.size(), 1u);
+  EXPECT_EQ(sink.inputs[0].first, Serial(kA2));
 }
 
 TEST_F(Doorman, EmptySerialDongleWorksAlone) {
