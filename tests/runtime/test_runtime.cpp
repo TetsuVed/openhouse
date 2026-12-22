@@ -36,6 +36,7 @@
 #include "runtime/sob_channels.hpp"
 #include "tracking/lighthouse_model.hpp"
 #ifdef LH_TEST_USB
+#include "openvr/finger_calibration.hpp"
 #include "transport/usb/raw_capture.hpp"
 #include "transport/usb/usb_transport.hpp"
 #endif
@@ -681,6 +682,76 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
 }
 
 #ifdef LH_TEST_USB
+TEST(IndexInput, UnconfirmedTriggerChangesNeedIndependentConfirmedUpdates) {
+  auto session = Session::Create();
+  auto* input = dynamic_cast<IInputSink*>(session.get());
+  auto* delivery = dynamic_cast<usb::InputDelivery*>(session.get());
+  auto* source = dynamic_cast<FingerSource*>(session.get());
+  ASSERT_TRUE(input && delivery && source);
+  auto config = nlohmann::json::parse(kTestTrackerConfig);
+  config["device_class"] = "controller";
+  config["model_number"] = "Knuckles Right";
+  const std::string id = "LHR-INDEX";
+  input->OnDeviceAttached(id, config.dump());
+  InputReport a1, travel, buttons;
+  a1.hasExtended = true;
+  a1.extended[0] = 0xa1;
+  travel.hasTrigger = true;
+  buttons.hasButtons = true;
+  auto hold = [&](bool blocked) {
+    input->OnInput(id, a1);
+    FingerBatch batch;
+    ASSERT_TRUE(source->TakeFingers(id, batch));
+    ASSERT_GT(batch.count, 0u);
+    const auto& sample = batch.reports[batch.count - 1];
+    ASSERT_NE(sample.sequence, 0u);
+    openvr::FingerCalibration calibration;
+    calibration.Begin(sample.time - .4);
+    ASSERT_TRUE(calibration.Receive(sample));
+    EXPECT_STREQ(calibration.error, blocked ? "trigger" : "");
+    EXPECT_EQ(calibration.count, blocked ? 0u : 1u);
+  };
+  for (bool pulled : {false, true}) for (bool clicked : {false, true}) {
+    delivery->OnRadioIdentity(id, false);
+    travel.trigger = 128;
+    buttons.buttons = 1;
+    if (pulled) input->OnInput(id, travel);
+    if (clicked) input->OnInput(id, buttons);
+    input->OnInput(id, a1);
+    const auto raw = session->Updates().at(0).input;
+    ASSERT_TRUE(raw);
+    EXPECT_DOUBLE_EQ(raw->trigger, pulled ? 128 / 255. : 0);
+    EXPECT_EQ(raw->triggerClick, clicked);
+    travel.trigger = 0;
+    buttons.buttons = 0;
+    delivery->OnRadioIdentity(id, true);
+    EXPECT_FALSE(source->Fingers(id).ready);
+    input->OnInput(id, a1);
+    ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+    hold(pulled || clicked);
+    if (pulled) input->OnInput(id, travel);
+    hold(clicked);
+    if (clicked) input->OnInput(id, buttons);
+    hold(false);
+  }
+
+  // Even a release from an unconfirmed controller while disabled cannot prove release.
+  session->SetDeviceEnabled(id, false);
+  delivery->OnRadioIdentity(id, false);
+  input->OnInput(id, travel);
+  input->OnInput(id, buttons);
+  input->OnDeviceDetached(id);
+  input->OnDeviceAttached(id, config.dump());
+  delivery->OnRadioIdentity(id, true);
+  input->OnInput(id, buttons);
+  session->SetDeviceEnabled(id, true);
+  input->OnInput(id, a1);
+  ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+  hold(true);
+  input->OnInput(id, travel);
+  hold(false);
+}
+
 TEST(IndexInput, OnlyConfirmedReadsReachCalibrationAtTheirUsbTime) {
   auto session = Session::Create();
   auto* input = dynamic_cast<IInputSink*>(session.get());

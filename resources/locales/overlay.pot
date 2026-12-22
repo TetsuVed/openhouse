@@ -1862,8 +1862,8 @@ msgstr ""
 msgid "Raw proximity"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2823
-msgid "Release the trigger."
+#: apps/openhouse-overlay/ui.cpp:2872
+msgid "Fully press and release the trigger before retrying."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2824

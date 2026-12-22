@@ -1003,7 +1003,9 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.info.batteryPercent.reset();
     d.info.charging = false;
     d.input.reset();
-    d.fingerTrigger = {};
+    // Reattaching the same serial cannot resolve unconfirmed trigger changes.
+    d.fingerTrigger.travel = 0;
+    d.fingerTrigger.click = false;
     d.info.configJson = config;
     d.info.role = RoleFromConfig(config);
     d.info.controllerType = ControllerTypeFromConfig(config);
@@ -1490,9 +1492,16 @@ void SessionImpl::ApplyInput(const DeviceId& id, const InputReport& report, std:
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.input) return;  // no input decoder for this device
   auto& d = found->second;
-  if (d.indexFingers && d.attached && d.identityConfirmed && report.format != InputFormat::Raw) {
-    if (report.hasTrigger) d.fingerTrigger.travel = report.trigger;
-    if (report.hasButtons) d.fingerTrigger.click = report.buttons & 0x01;
+  if (d.indexFingers && d.attached && report.format != InputFormat::Raw) {
+    auto& trigger = d.fingerTrigger;
+    if (report.hasTrigger) {
+      trigger.travelUnknown = !d.identityConfirmed;
+      if (d.identityConfirmed) trigger.travel = report.trigger;
+    }
+    if (report.hasButtons) {
+      trigger.clickUnknown = !d.identityConfirmed;
+      if (d.identityConfirmed) trigger.click = report.buttons & 0x01;
+    }
   }
   if (!Enabled(id)) return;
   const auto previous = d.input->FingerSequence();

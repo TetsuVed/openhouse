@@ -1873,9 +1873,9 @@ msgstr "5. 저장 전에 게임에서 보정 결과를 미리 보세요."
 msgid "Raw proximity"
 msgstr "근접 센서 원시 값"
 
-#: apps/openhouse-overlay/ui.cpp:2823
-msgid "Release the trigger."
-msgstr "트리거에서 손을 떼세요."
+#: apps/openhouse-overlay/ui.cpp:2872
+msgid "Fully press and release the trigger before retrying."
+msgstr "트리거를 끝까지 누르고 놓은 뒤 다시 시도하세요."
 
 #: apps/openhouse-overlay/ui.cpp:2824
 msgid "Squeeze less."

@@ -1865,9 +1865,9 @@ msgstr "5. Перед сохранением проверьте калибров
 msgid "Raw proximity"
 msgstr "Показания датчиков приближения"
 
-#: apps/openhouse-overlay/ui.cpp:2823
-msgid "Release the trigger."
-msgstr "Отпустите курок."
+#: apps/openhouse-overlay/ui.cpp:2872
+msgid "Fully press and release the trigger before retrying."
+msgstr "Нажмите курок до упора, отпустите и повторите."
 
 #: apps/openhouse-overlay/ui.cpp:2824
 msgid "Squeeze less."

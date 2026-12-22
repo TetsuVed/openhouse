@@ -1865,9 +1865,9 @@ msgstr "5. 保存する前にゲームで調整を試してください。"
 msgid "Raw proximity"
 msgstr "近接センサーの値"
 
-#: apps/openhouse-overlay/ui.cpp:2823
-msgid "Release the trigger."
-msgstr "トリガーから指を離してください。"
+#: apps/openhouse-overlay/ui.cpp:2872
+msgid "Fully press and release the trigger before retrying."
+msgstr "トリガーを最後まで押して離し、再試行してください。"
 
 #: apps/openhouse-overlay/ui.cpp:2824
 msgid "Squeeze less."

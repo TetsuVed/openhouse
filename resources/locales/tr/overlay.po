@@ -1864,9 +1864,9 @@ msgstr "5. Kaydetmeden önce kalibrasyonu oyunlarda önizleyin."
 msgid "Raw proximity"
 msgstr "Ham yakınlık değerleri"
 
-#: apps/openhouse-overlay/ui.cpp:2823
-msgid "Release the trigger."
-msgstr "Tetiği bırakın."
+#: apps/openhouse-overlay/ui.cpp:2872
+msgid "Fully press and release the trigger before retrying."
+msgstr "Tetiğe sonuna kadar basıp bırakın ve tekrar deneyin."
 
 #: apps/openhouse-overlay/ui.cpp:2824
 msgid "Squeeze less."

@@ -2869,7 +2869,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
     ImGui::EndTable();
   }
   if (!f.error.empty() && !cue) {
-    const char* reason = f.error == "trigger" ? TR("Release the trigger.") :
+    const char* reason = f.error == "trigger" ? TR("Fully press and release the trigger before retrying.") :
                          f.error == "grip" ? TR("Squeeze less.") :
                          f.error == "range" ? TR("Check the strap and restart for more range.") :
                          f.error == "unstable" ? TR("Hold still.") :
