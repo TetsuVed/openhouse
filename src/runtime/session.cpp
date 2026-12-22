@@ -28,6 +28,7 @@
 #include "covered_pose_memory.hpp"
 #include "body_calibration.hpp"
 #include "index_input.hpp"
+#include "finger_reports.hpp"
 #include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
 #include "runtime/air_experiment.hpp"
@@ -187,8 +188,31 @@ ControllerType ControllerTypeFromConfig(const std::string& configJson) {
   return IsMappedInput(j) ? ControllerType::Mapped : ControllerType::Index;
 }
 
-class SessionImpl final : public Session, public InputSinkBase {
+class SessionImpl final : public Session, public InputSinkBase, public FingerSource {
  public:
+  bool SelectFingers(const std::string& serial) override {
+    std::lock_guard lock(mutex_);
+    fingerSerial_.clear();
+    fingers_.count = 0;
+    fingers_.overflow = false;
+    if (serial.empty()) return true;
+    auto it = devices_.find(serial);
+    if (it == devices_.end() || !it->second.attached || !Enabled(serial) || !it->second.input ||
+        it->second.info.role != DeviceRole::Controller || it->second.info.controllerType != ControllerType::Index)
+      return false;
+    fingerSerial_ = serial;
+    return true;
+  }
+  bool TakeFingers(const std::string& serial, FingerBatch& out) override {
+    std::lock_guard lock(mutex_);
+    if (serial.empty() || serial != fingerSerial_ || !Enabled(serial)) return false;
+    out.count = fingers_.count;
+    out.overflow = fingers_.overflow;
+    std::copy_n(fingers_.reports.begin(), out.count, out.reports.begin());
+    fingers_.count = 0;
+    fingers_.overflow = false;
+    return true;
+  }
   void OnTransportLog(LogLevel level, const std::string& text) override {
     std::lock_guard lock(mutex_);
     Emit(SessionEventType::Log, "", text, level);
@@ -620,6 +644,8 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool lh2Placed_ = false;    // a 2.0 station in the room in use (UpdateMixedRoom)
   double lastScout_ = -1e300;
   std::deque<SessionEvent> events_;
+  std::string fingerSerial_;
+  FingerBatch fingers_;
   mutable double now_ = 0;  // latest host time seen (live: steady clock)
   double lastSave_ = 0;
   std::atomic<bool> running_{false}, finished_{false}, stop_{false};
@@ -934,6 +960,7 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.clockOffset = 0;
     d.info.batteryPercent.reset();
     d.info.charging = false;
+    if (id == fingerSerial_) fingerSerial_.clear();
     d.input.reset();
     d.info.configJson = config;
     d.info.role = RoleFromConfig(config);
@@ -1094,6 +1121,7 @@ void SessionImpl::OnDeviceDetached(const DeviceId& id) {
   if (usb_) usb_->OnDeviceGone(id);
   auto found = devices_.find(id);
   if (found == devices_.end()) return;
+  if (id == fingerSerial_) fingerSerial_.clear();
   found->second.attached = false;
   if (mixedActive_) found->second.lightMode = -1;  // a device starts in LH1 mode: choose again
   Emit(SessionEventType::DeviceDisconnected, id, id + " disconnected");
@@ -1418,7 +1446,14 @@ void SessionImpl::OnInput(const DeviceId& id, const InputReport& report) {
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.input) return;  // no input decoder for this device
   auto& d = found->second;
+  const auto previous = d.input->FingerSequence();
   d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
+  if (!fingerSerial_.empty() && id == fingerSerial_) {
+    const auto sequence = d.input->FingerSequence();
+    // Trigger-only changes can invalidate a hold, but never count as samples.
+    if (sequence != previous || report.hasTrigger || report.hasButtons)
+      fingers_.Push(d.input->State(), sequence != previous ? sequence : 0, now_);
+  }
 }
 
 void SessionImpl::OnBattery(const DeviceId& id, const BatteryReport& b) {
