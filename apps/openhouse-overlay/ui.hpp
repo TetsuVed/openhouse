@@ -113,7 +113,7 @@ class Ui {
   } hands_[2];
   bool fingerPage_ = false;
   std::string fingerSerial_, fingerAction_;
-  uint64_t fingerGeneration_ = 0, fingerEpoch_ = 0, fingerPending_ = 0, fingerHeartbeat_ = 0;
+  uint64_t fingerGeneration_ = 0, fingerEpoch_ = 0, fingerPending_ = 0;
   viewer::FingerGuide fingerGuide_;
   viewer::FingerReset fingerReset_;
   void ConfirmFingerReset(bool valid = false, bool open = false);
