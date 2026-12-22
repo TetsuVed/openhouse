@@ -95,6 +95,44 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
     EXPECT_LT(hand.FilteredCurl(1), .8);
   }
 }
+TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
+  FingerCalibration c{};
+  c.candidate = profile;
+  c.step = 3;
+  lh::runtime::FingerReport r{};
+  auto hold = [&](FingerValues p) {
+    c.Begin(r.time);
+    r.proximity = p;
+    for (int i = 0; i < 5; ++i) {
+      r.time += .3;
+      ++r.sequence;
+      ASSERT_TRUE(c.Receive(r));
+    }
+  };
+  hold({.1, .4, .8, .9});
+  EXPECT_EQ(c.neighbours, 2u);
+  hold({.4, .7, .8, .9});
+  EXPECT_STREQ(c.error, "return");
+  hold({.8, .5, .8, .9});
+  hold({.8, .4, .8, .9}); // 0.6 to 0.4, insufficient despite absolute curl
+  EXPECT_STREQ(c.error, "lift");
+  hold({.8, .2, .8, .9});
+  hold({.8, .5, .8, .9});
+  EXPECT_EQ(c.step, 7);
+  c.Begin(r.time);
+  r.time += .4;
+  r.sequence = 0;
+  r.trigger = .06;
+  ASSERT_TRUE(c.Receive(r));
+  EXPECT_STREQ(c.error, "trigger");
+  c.Begin(r.time);
+  r.time += .4;
+  r.trigger = .05;
+  r.grip = .36;
+  ASSERT_TRUE(c.Receive(r));
+  EXPECT_STREQ(c.error, "grip");
+}
+
 struct Source : lh::runtime::FingerSource {
   bool attached = true;
   bool SelectFingers(const std::string&) override { return attached; }
@@ -137,6 +175,41 @@ TEST(Fingers, LeaseAndTransitions) {
   source.attached = false;
   setup.Poll(source, 2, 2, true);
   EXPECT_FALSE(setup.client);
+}
+
+TEST(Fingers, CaptureThroughSaveAndReset) {
+  namespace fs = std::filesystem;
+  auto dir = fs::temp_directory_path() / ("lh-setup-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  auto path = dir / "index_fingers.json";
+  Source source;
+  FingerSetup setup;
+  FingerProfiles profiles;
+  lh::runtime::FingerReport r{};
+  auto command = [&](const char* action) {
+    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"step",unsigned(setup.hold.step)}},
+                         1, r.time, r.time, true, source, path, profiles);
+  };
+  ASSERT_TRUE(command("start"));
+  for (int step = 0; step < 11; ++step) {
+    ASSERT_EQ(setup.hold.step, step);
+    ASSERT_TRUE(command("keepAlive"));
+    ASSERT_TRUE(command("capture"));
+    r.proximity = step == 0 ? profile.rest : step == 1 ? profile.open : profile.closed;
+    if (step >= 3 && step % 2) r.proximity[(step-3)/2] = profile.open[(step-3)/2];
+    for (int i = 0; i < 6; ++i) {
+      r.time += .2;
+      ++r.sequence;
+      ASSERT_TRUE(setup.hold.Receive(r));
+    }
+  }
+  ASSERT_TRUE(command("preview"));
+  ASSERT_TRUE(profiles.empty());
+  ASSERT_TRUE(command("save"));
+  EXPECT_EQ(ReadFingerProfiles(path).at("B"), profile);
+  EXPECT_FALSE(command("save"));
+  ASSERT_TRUE(command("reset"));
+  EXPECT_TRUE(ReadFingerProfiles(path).empty());
+  fs::remove_all(dir);
 }
 
 TEST(Fingers, TelemetryGeometryAndMalformedFrames) {

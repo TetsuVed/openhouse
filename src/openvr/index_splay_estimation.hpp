@@ -327,6 +327,11 @@ inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<fl
 
 class Solver {
  public:
+  void ResetMapping() {
+    splay_ = {};
+    originalCurl_.ready = false;
+    originalCurl_.velocity = {};
+  }
   Sample Update(const ControllerInput& in, float dt, float amount = 0.4f, float scale = 1.f, bool calibrated = true, bool biomechanical = false, bool hybrid = false, bool closeFan = false, bool precisionClose = false, const FingerProfile* profile = nullptr) {
     Sample s;
     const auto raw = !hybrid ? Curls(in) : profile

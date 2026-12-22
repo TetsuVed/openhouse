@@ -782,6 +782,22 @@ TEST(Telemetry, ServesHelloBacklogStateAndLogsOnLoopback) {
   EXPECT_EQ(dj[1]["main"], "OHDG-A");
   EXPECT_EQ(dj[1]["heard"], nlohmann::json::parse(R"([{"slot":2,"perSec":100.0,"rssi":-62}])"));
   EXPECT_EQ(next[1]["level"], "DEBUG");
+  EXPECT_FALSE(next[0]["fingerTracking"].get<bool>());
+  lh::DeviceState index;
+  index.info.serial = "index";
+  index.info.role = lh::DeviceRole::Controller;
+  snapshot.devices.push_back(index);
+  index.info.controllerType = lh::ControllerType::ViveWand;
+  snapshot.devices.push_back(index);
+  server.PublishState(3, snapshot, {}, {}, {}, {}, [](const auto&) { return nlohmann::json{{"generation", 1}}; });
+  auto state = readLines(1);
+  ASSERT_EQ(state.size(), 1u);
+  EXPECT_TRUE(state[0]["devices"][0].contains("fingers"));
+  EXPECT_FALSE(state[0]["devices"][1].contains("fingers"));
+  // A viewer that stops reading is evicted by the existing bounded queue.
+  server.Reply(1, std::string(lh::openvr::TelemetryServer::kMaxQueued + 1, 'x'));
+  for (int i = 0; i < 100 && server.Connected(1); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  EXPECT_FALSE(server.Connected(1));
   lh::net::Close(s);
   server.Stop();
 }

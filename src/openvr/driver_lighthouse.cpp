@@ -1325,7 +1325,7 @@ class Device : public ITrackedDeviceServerDriver {
           ++fingerSequence_;
           fingerMode_ = skeleton->Personalized() ? "calibrated" : skeleton->Experimental() ? "experimental" : "disabled";
           for (int i = 0; i < 4; ++i) {
-            fingerCurl_[i] = skeleton->Experimental() ? skeleton->FilteredCurl(i) : 0;
+            fingerCurl_[i] = skeleton->FilteredCurl(i);
             fingerSplay_[i] = skeleton->Experimental() ? skeleton->Splay(i) : 0;
           }
         }
@@ -1718,6 +1718,7 @@ class Provider : public IServerTrackedDeviceProvider {
       std::lock_guard lock(radioMutex_);  // waits for a request being answered
       radioSession_ = nullptr;
     }
+    if (setup_.client) setup_.Cancel(*source_);
     if (session_) session_->Stop();
     step("session");
     session_.reset();
@@ -1889,12 +1890,11 @@ class Provider : public IServerTrackedDeviceProvider {
 
   void PollFingers(double now) {
     if (!setup_.client) return;
-    const auto id = setup_.serial;
-    const auto device = devices_.find(id);
+    const auto device = devices_.find(setup_.serial);
     const bool live = g_experimentalFingers && device != devices_.end() && device->second->FingerConnected()
                       && g_telemetry.Connected(setup_.client);
     setup_.Poll(*source_, now, SteadyNow(), live);
-    if (!setup_.client) ApplyProfile(id);
+    if (!setup_.client && device != devices_.end()) ApplyProfile(device->first);
   }
 
   void Main() {
@@ -2699,7 +2699,7 @@ class Provider : public IServerTrackedDeviceProvider {
           PollFingers(now);
           auto id = j.value("serial", "");
           auto device = devices_.find(id);
-          if (source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
+          if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
               g_telemetry.Connected(c.client) && setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers,
                                                               *source_, ProfilePath(), profiles_)) {
             ApplyProfile(id);
@@ -2708,7 +2708,13 @@ class Provider : public IServerTrackedDeviceProvider {
         } else reply["ok"] = RunCommand(j, &error);
         if (!error.empty()) reply["error"] = error;
       } catch (const std::exception& e) {
-        reply["error"] = e.what();
+        if (j.at("cmd") == "fingerCalibration") {
+          if (setup_.client == c.client) {
+            const auto id = setup_.serial;
+            setup_.Cancel(*source_);
+            ApplyProfile(id);
+          }
+        } else reply["error"] = e.what();
       }
       g_telemetry.Reply(c.client, reply.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     }

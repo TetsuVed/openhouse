@@ -35,6 +35,7 @@ struct FingerCalibration {
   static constexpr int kVerified = 11;
   FingerProfile candidate;
   FingerValues widths{}, raw{};
+  std::array<float, 4> initial{1, 1, 1, 1};
   int step = 0, failedFinger = -1;
   unsigned neighbours = 0;
   const char* error = "";
@@ -116,11 +117,16 @@ struct FingerCalibration {
       const int finger = (step - 3) / 2;
       const auto curl = candidate.Targets(median);
       if (step % 2) {
-        float drop = 1 - curl[finger];
+        const float drop = initial[finger] - curl[finger];
         if (drop < .4f - 1e-6f) return Reject("lift", finger);
         for (int i = 0; i < 4; ++i)
-          if (std::abs(i - finger) == 1 && 1 - curl[i] > .5f * drop + 1e-6f) neighbours |= 1u << i;
-      } else if (curl[finger] < .85f) return Reject("return", finger);
+          if (std::abs(i - finger) == 1 && std::abs(initial[i] - curl[i]) > .5f * drop + 1e-6f) neighbours |= 1u << i;
+      } else {
+        if (std::abs(initial[finger] - curl[finger]) > .15f + 1e-6f) return Reject("return", finger);
+        // The return hold is also the starting grip for the next lift.
+        if (finger < 3 && curl[finger+1] < .4f) return Reject("return", finger+1);
+        initial = curl;
+      }
     }
     measuring = false;
     ++step;
