@@ -41,7 +41,8 @@ class HandSkeleton {
   // stock lets the open hand settle by how the controller is held. Kept until the next valid one.
   void SetOrientation(const std::array<double, 4>& wxyz) { orientation_ = wxyz; haveOrientation_ = true; }
   // The current hand, after Update.
-  Bones Current(bool withController) const;
+  using Joints = std::array<std::array<float, 3>, 25>;
+  Bones Current(bool withController, Joints* joints = nullptr) const;
   // Stateless: the hand once settled on this input.
   Bones Evaluate(const ControllerInput& input, bool withController) const;
   const Bones& GripLimit() const { return grip_; }
@@ -55,6 +56,7 @@ class HandSkeleton {
     if (profile != profile_) ResetFingers();
     profile_ = profile;
   }
+  bool Personalized() const { return experimental_ && profile_.has_value(); }
   bool Experimental() const { return experimental_; }
   // How far the fingers fan out, 1 by default (0 none, up to 2).
   void SetSplayScale(float scale) { splayScale_ = std::isfinite(scale) ? std::clamp(scale, 0.f, 2.f) : 1.f; }

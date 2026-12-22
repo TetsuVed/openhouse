@@ -102,8 +102,14 @@ std::array<Eigen::Isometry3f, 26> Globals(const Bones& out) {
 }
 
 // Recomputes the aux (fingertip summary) bones from the finger chains.
-void FixAux(Bones& out) {
+void FixAux(Bones& out, HandSkeleton::Joints* joints = nullptr) {
   const auto global = Globals(out);
+  if (joints) {
+    // Wrist origin, preserving the mirrored axes of the submitted skeleton.
+    for (int i = 1; i <= 25; ++i)
+      for (int k = 0; k < 3; ++k)
+        (*joints)[i-1][k] = global[i].translation()[k] - global[1].translation()[k];
+  }
   for (int f = 0; f < 5; ++f) {
     const auto tip = global[f == 0 ? 5 : 10 + (f - 1) * 5];
     SetQ(out[26 + f], Eigen::Quaternionf(tip.rotation()));
@@ -465,7 +471,7 @@ Bones HandSkeleton::Rest(const State& s) const {
   return Lerp(Lerp(hand_[0], hand_[8], s.restUp), hand_[9], s.restSide);
 }
 
-Bones HandSkeleton::Current(bool withController) const {
+Bones HandSkeleton::Current(bool withController, Joints* joints) const {
   if (glove_.empty()) return {};
   const State& s = state_;
   Bones out;
@@ -511,7 +517,7 @@ Bones HandSkeleton::Current(bool withController) const {
     Blend(out, ThumbPose(s, true), 1, kThumb);
   }
   if (experimental_) ExperimentalThumb(out, withController);
-  FixAux(out);
+  FixAux(out, joints);
   return out;
 }
 

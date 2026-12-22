@@ -6,6 +6,11 @@
 // message, at every level (the client decides what to show). The protocol only adds
 // fields; clients ignore what they don't know.
 //
+// Optional state.fingerTracking enables devices[].fingers on Index controllers. The frame holds
+// sequence, age (seconds), mode, curl[4], splay[4] (radians) and joints[25][3] (bones 1..25,
+// metres from wrist, free-hand range). fingerCalibration commands echo serial and generation.
+// start, retry, reset, save or cancel change generation. capture, retry, preview and save also
+// echo step (0..2 references, 3..10 alternating lift/return, 11 verified). keepAlive every second.
 //   hello  {"type":"hello","protocol":1,"name":"openhouse","host":"...","pid":N}
 //   log    {"type":"log","t":S,"level":"DEBUG|INFO|WARN|ERR","serial":"...","text":"..."}
 //   state  {"type":"state","t":S,
