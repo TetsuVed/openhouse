@@ -462,7 +462,9 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   config["tracked_controller_role"] = "left_hand";
   auto left = config.dump();
   std::ofstream(dir / "LHR-A.json") << right;
+  std::ofstream(dir / "settings.json") << R"({"roles":{"LHR-0":"right_hand"}})";
   SessionOptions options;
+  options.settingsPath = platform::PathUtf8(dir / "settings.json");
   options.preinitDirectory = platform::PathUtf8(dir);
   options.replayPath = platform::PathUtf8(dir / "missing.lhraw");  // load preinit without opening USB
   auto session = Session::Create(options);
@@ -566,6 +568,23 @@ TEST(IndexInput, FingerAttachmentAndSelectionFollowTheController) {
   EXPECT_FALSE(source->TakeFingers(a, batch));
   EXPECT_FALSE(source->Fingers(a).ready);
   EXPECT_TRUE(source->Fingers(b).ready);
+
+  // A tracker assigned to the same hand sorts first and retains its legacy decoder.
+  input->OnDeviceAttached("LHR-0", kTestTrackerConfig);
+  auto sample = zero;
+  sample.extended[5] = 255;
+  input->OnInput("LHR-0", sample);
+  updates = source->UpdatesWithFingers(&connections);
+  ASSERT_EQ(updates.at(0).serial, "LHR-0");
+  EXPECT_EQ(updates[0].role, DeviceRole::Controller);
+  ASSERT_TRUE(updates[0].input);
+  EXPECT_EQ(updates[0].input->fingerIndex, 1);
+  EXPECT_FALSE(connections.at(0).attached);
+  EXPECT_FALSE(connections[0].ready);
+  EXPECT_FALSE(source->SelectFingers("LHR-0", source->Fingers("LHR-0").epoch));
+  ASSERT_EQ(updates.at(2).serial, b);
+  EXPECT_TRUE(connections.at(2).ready);
+  EXPECT_TRUE(source->SelectFingers(b, connections[2].epoch));
   fs::remove_all(dir);
 }
 

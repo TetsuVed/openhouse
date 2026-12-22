@@ -51,6 +51,7 @@ extern char** environ;
 #include <windows.h>
 #endif
 
+#include "controller_inputs.hpp"
 #include "device_abi.hpp"
 #include "finger_setup.hpp"
 #include "pairing_mailbox.hpp"
@@ -461,7 +462,7 @@ int RoleHint(const std::string& role) {
 // Opens openhouse-installer's Doorman updater: the installer registers the openhouse:// links.
 constexpr const char* kUpdateUrl = "openhouse://update-dongles";
 
-class Device : public ITrackedDeviceServerDriver {
+class Device : public ITrackedDeviceServerDriver, private lh::openvr::ControllerInputs {
  public:
   explicit Device(DeviceStatic info) : info_(std::move(info)) {
     pose_.qWorldFromDriverRotation = {1, 0, 0, 0};
@@ -1057,12 +1058,6 @@ class Device : public ITrackedDeviceServerDriver {
     }
   }
 
-  enum Input {
-    SystemClick, SystemTouch, AClick, ATouch, BClick, BTouch, TriggerClick, TriggerTouch, TriggerValue,
-    GripTouch, GripValue, GripForce, StickClick, StickTouch, StickX, StickY, PadTouch, PadX, PadY, PadForce,
-    FingerIndex, FingerMiddle, FingerRing, FingerPinky, PadClick, GripClick, MenuClick, InputCount
-  };
-
   bool HtcTracker() const { return info_.manufacturer.empty() || EqualsNoCase(info_.manufacturer, "htc"); }
 
   // An HTC or Tundra tracker's inputs, as vive_tracker_profile.json and tundra_tracker_profile.json
@@ -1134,38 +1129,8 @@ class Device : public ITrackedDeviceServerDriver {
       return;
     }
     CreateIndexInputs(b, s1, s2);
-    CreateSkeleton();
-  }
-
-  template <class B, class S1, class S2>
-  void CreateIndexInputs(B& b, S1& s1, S2& s2) {
-    auto* in = ComponentInput();
-    const PropertyContainerHandle_t c = container_;
-    b(SystemClick, "/input/system/click");
-    b(SystemTouch, "/input/system/touch");
-    b(AClick, "/input/a/click");
-    b(ATouch, "/input/a/touch");
-    b(BClick, "/input/b/click");
-    b(BTouch, "/input/b/touch");
-    b(TriggerClick, "/input/trigger/click");
-    b(TriggerTouch, "/input/trigger/touch");
-    s1(TriggerValue, "/input/trigger/value");
-    b(GripTouch, "/input/grip/touch");
-    s1(GripValue, "/input/grip/value");
-    s1(GripForce, "/input/grip/force");
-    b(StickClick, "/input/thumbstick/click");
-    b(StickTouch, "/input/thumbstick/touch");
-    s2(StickX, "/input/thumbstick/x");
-    s2(StickY, "/input/thumbstick/y");
-    b(PadTouch, "/input/trackpad/touch");
-    s2(PadX, "/input/trackpad/x");
-    s2(PadY, "/input/trackpad/y");
-    s1(PadForce, "/input/trackpad/force");
-    s1(FingerIndex, "/input/finger/index");
-    s1(FingerMiddle, "/input/finger/middle");
-    s1(FingerRing, "/input/finger/ring");
-    s1(FingerPinky, "/input/finger/pinky");
     in->CreateHapticComponent(c, "/output/haptic", &haptic_);
+    CreateSkeleton();
   }
 
   // The profile of a mapped controller (Shiftall FlipVR), for this hand.
@@ -1356,33 +1321,13 @@ class Device : public ITrackedDeviceServerDriver {
     }
     // Clamped: the first report after activation can carry a host time from long before.
     const double offset = std::clamp(s.hostTime - now, -0.1, 0.0);
-    // Squeeze: the Index reports finger proximity (middle/ring/pinky) and grip force.
-    const double curl = (s.fingerMiddle + s.fingerRing + s.fingerPinky) / 3.0;
-    const double grip = std::max(curl, s.gripForce);
-    const double values[InputCount] = {
-        double(s.systemClick), double(s.systemTouch), double(s.aClick), double(s.aTouch), double(s.bClick),
-        double(s.bTouch), double(s.triggerClick), double(s.triggerTouch), s.trigger, double(curl > 0.7),
-        grip, s.gripForce, double(s.thumbstickClick), double(s.thumbstickTouch), s.thumbstickX, s.thumbstickY,
-        double(s.trackpadTouch), s.trackpadX, s.trackpadY, s.trackpadForce, s.fingerIndex, s.fingerMiddle,
-        s.fingerRing, s.fingerPinky, double(s.trackpadClick), double(s.gripClick), double(s.menuClick)};
     auto* in = ComponentInput();
-    if (skeletonHandle_ || skeletonOtherHandle_) {
-      skeletonInput_ = s;
-      SendSkeleton(now);
-    }
-    for (int i = 0; i < InputCount; ++i) {
-      if (handles_[i] == k_ulInvalidInputComponentHandle || (sent_[i] && values[i] == last_[i])) continue;
-      const EVRInputError e = isBool_[i] ? in->UpdateBooleanComponent(handles_[i], values[i] != 0, offset)
-                                         : in->UpdateScalarComponent(handles_[i], float(values[i]), offset);
-      if (e != VRInputError_None && failLogged_[i] < 5) {
-        ++failLogged_[i];
-        Log(info_.serial + ": updating " + (paths_[i] ? paths_[i] : "?") + " (handle " + std::to_string(handles_[i]) +
-            ") value " + std::to_string(values[i]) + " offset " + std::to_string(offset) + " -> error " +
-            std::to_string(int(e)));
+    SendInputs(s, in, offset, info_.serial, Log, [&](const lh::ControllerInput& input) {
+      if (skeletonHandle_ || skeletonOtherHandle_) {
+        skeletonInput_ = input;
+        SendSkeleton(now);
       }
-      last_[i] = values[i];
-      sent_[i] = true;
-    }
+    });
     for (auto& m : mappedInputs_) {
       // A neutral (disconnected) record is empty: everything released.
       const double v = lh::runtime::MappedValue(s.mapped, *m.component).value_or(0.0);
@@ -1436,12 +1381,6 @@ class Device : public ITrackedDeviceServerDriver {
   int battery_ = -1;
   bool charging_ = false;
   uint64_t universe_ = 0;
-  VRInputComponentHandle_t handles_[InputCount] = {};
-  bool isBool_[InputCount] = {};
-  const char* paths_[InputCount] = {};
-  int failLogged_[InputCount] = {};
-  double last_[InputCount] = {};
-  bool sent_[InputCount] = {};
   VRInputComponentHandle_t haptic_ = k_ulInvalidInputComponentHandle;
   // Mapped controllers (Shiftall FlipVR): the profile's components and their handles.
   struct MappedInput {

@@ -393,7 +393,7 @@ class SessionImpl final : public Session, public InputSinkBase,
     bool haveClock = false;
     bool attached = false;
     uint64_t fingerEpoch = 0;
-    bool identityConfirmed = true, haveFingers = false;
+    bool indexFingers = false, identityConfirmed = true, haveFingers = false;
     // Preinitialized and never attached yet: reported connected (uninitialized) so hosts
     // that only take devices at startup (Monado) keep it. Cleared on the first attach.
     bool preinitConnected = false;
@@ -669,7 +669,7 @@ class SessionImpl final : public Session, public InputSinkBase,
     return Connection(d, Live(d) && Enabled(d.info.serial));
   }
   static FingerConnection Connection(const Device& d, bool live) {
-    if (!d.input || d.info.role != DeviceRole::Controller || d.info.controllerType != ControllerType::Index) return {};
+    if (!d.indexFingers) return {};
     const bool attached = live && d.identityConfirmed;
     return {d.fingerEpoch, attached, attached && d.haveFingers, live && !d.identityConfirmed};
   }
@@ -988,6 +988,7 @@ void SessionImpl::OnDeviceAttached(const DeviceId& id, const std::string& config
 
 bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
   auto& d = devices_[id];
+  d.indexFingers = false;
   try {
     const json j = json::parse(config);
     TrackedObjectModel model;
@@ -1084,6 +1085,8 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     else if (d.info.role == DeviceRole::Tracker && (htc || d.info.IsTundraTracker()))
       d.input.emplace(ControllerType::ViveWand);
     else d.input.reset();
+    // A hand-assigned tracker also uses the fallback Index decoder.
+    d.indexFingers = d.info.role == DeviceRole::Controller && IsIndexHint(ModelHint(j));
     Emit(SessionEventType::DeviceActivated, id,
          id + " activated as " + ToString(d.info.role) + (d.info.model.empty() ? "" : " (" + d.info.model + ")") +
              (Enabled(id) ? "" : " [disabled]"));
@@ -1488,7 +1491,7 @@ void SessionImpl::ApplyInput(const DeviceId& id, const InputReport& report, std:
   auto& d = found->second;
   const auto previous = d.input->FingerSequence();
   d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
-  if (!d.identityConfirmed) return;
+  if (!d.indexFingers || !d.identityConfirmed) return;
   const auto sequence = d.input->FingerSequence();
   if (sequence != previous && d.attached) d.haveFingers = true;
   if (!fingerSerial_.empty() && id == fingerSerial_) {
