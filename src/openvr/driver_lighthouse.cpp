@@ -52,6 +52,7 @@ extern char** environ;
 #endif
 
 #include "device_abi.hpp"
+#include "finger_profiles.hpp"
 #include "pairing_mailbox.hpp"
 #include "stock_hmd.hpp"
 #include "watchdog.hpp"
@@ -631,6 +632,8 @@ class Device : public ITrackedDeviceServerDriver {
     VRProperties()->SetBoolProperty(container_, Prop_Firmware_UpdateAvailable_Bool, old);
   }
 
+  void SetProfile(std::optional<lh::openvr::FingerProfile> profile) { skeleton_.SetProfile(profile); }
+
   // Tracked devices: called from the driver thread with the latest liblh data.
   void Update(const lh::DeviceUpdate& u, double now) {
     if (!Active()) return;
@@ -682,6 +685,8 @@ class Device : public ITrackedDeviceServerDriver {
       haveHeld_ = false;  // switched off: it comes back wherever it is
     }
     if (p.deviceIsConnected != connectedProps_) {
+      if (info_.role == lh::DeviceRole::Controller && info_.controllerType == lh::ControllerType::Index)
+        skeleton_.ResetFingers();
       connectedProps_ = p.deviceIsConnected;
       SetConnectedProperties(connectedProps_);
     }
@@ -1836,7 +1841,19 @@ class Provider : public IServerTrackedDeviceProvider {
   }
 
  private:
+  static auto ProfilePath() { return lh::platform::FsPath(lh::platform::ConfigDirectory()) / "index_fingers.json"; }
+  lh::openvr::FingerProfiles profiles_;
+  bool profileError_ = false;
+
   void Main() {
+    try {
+      profiles_ = lh::openvr::ReadFingerProfiles(ProfilePath());
+      profileError_ = false;
+    } catch (const std::exception&) {
+      profiles_.clear();
+      profileError_ = true;
+      Log("Cannot read index_fingers.json, calibration unavailable");
+    }
     while (!stop_) {
       const double now = session_->HostNow();
       for (auto& e : session_->PollEvents()) {
@@ -2109,6 +2126,8 @@ class Provider : public IServerTrackedDeviceProvider {
     if (info.hostSerial.empty()) info.hostSerial = info.serial;
     auto device = std::make_unique<Device>(info);
     device->SetStickDeadzone(thumbDeadzone_);
+    if (info.role == lh::DeviceRole::Controller && info.controllerType == lh::ControllerType::Index)
+      if (auto it = profiles_.find(info.serial); it != profiles_.end()) device->SetProfile(it->second);
     Device* raw = device.get();
     devices_[info.serial] = std::move(device);
     const std::string shown = info.hostSerial == info.serial ? info.serial : info.serial + " as " + info.hostSerial;
@@ -3091,27 +3110,10 @@ class Provider : public IServerTrackedDeviceProvider {
   bool UpdateSettings(const std::function<bool(nlohmann::json&)>& change) { return UpdateSettings(SettingsPath(), change); }
   bool UpdateSettings(const std::string& settingsPath, const std::function<bool(nlohmann::json&)>& change) {
     try {
-      const auto path = lh::platform::FsPath(settingsPath);
-      nlohmann::json j = nlohmann::json::object();
-      {
-        std::ifstream in(path);
-        if (in) {
-          j = nlohmann::json::parse(in, nullptr, false);
-          // Never overwrite a file we can't read: its controllers and roles would be lost.
-          if (!j.is_object()) { Log("settings " + settingsPath + " isn't valid JSON: not changed"); return false; }
-        }
-      }
-      if (!change(j)) return true;
-      std::filesystem::create_directories(path.parent_path());
-      auto temp = path;
-      temp += ".tmp";
-      {
-        std::ofstream out(temp);
-        out << j.dump(2) << "\n";
-        out.close();
-        if (!out) { Log("cannot write " + settingsPath + ".tmp"); return false; }
-      }
-      lh::platform::ReplaceFile(temp, path);
+      lh::openvr::UpdateJsonFile(lh::platform::FsPath(settingsPath), [&](nlohmann::json& j) {
+        if (j.is_null()) j = nlohmann::json::object();
+        return change(j);
+      });
       return true;
     } catch (const std::exception& e) {
       Log(std::string("saving settings failed: ") + e.what());
