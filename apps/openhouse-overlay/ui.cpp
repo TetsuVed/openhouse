@@ -2862,7 +2862,10 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
       ImGui::TableNextColumn();
       ImGui::TextUnformatted(names[i]);
       if (f.haveRaw) ImGui::ProgressBar(f.raw[i], {-1,0});
-      else ImGui::TextDisabled("%s", NOTR("-"));
+      else {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", NOTR("-"));
+      }
     }
     ImGui::EndTable();
   }
@@ -2882,6 +2885,8 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
     ImGui::Text(TR("Hold in %d s"), std::max(0, int(std::ceil(cue - now_))));
     if (fingerGuide_.CaptureDue(now_, fingerPending_ != 0)) FingerCommand("capture", f.step);
   }
+  // Keep the controls under the pointer when the measurement bar appears or disappears.
+  if (f.step < 11 && !f.measuring) ImGui::Dummy({0, ImGui::GetFrameHeight()});
   if (f.step == 11 && f.neighbours) {
     std::string list;
     for (int i = 0; i < 4; ++i) if (f.neighbours & (1<<i)) list += std::string(" ") + names[i];
