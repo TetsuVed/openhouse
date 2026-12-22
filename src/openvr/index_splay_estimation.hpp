@@ -307,6 +307,11 @@ inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<fl
   for(int f=0;f<4;++f){
     float coupled=0;
     for(int n=0;n<4;++n)coupled+=weights[f][n]*std::max(0.f,engage[n]-engage[f]);
+    // Straighten a pointing index only while all three neighbours are closed.
+    if(f==0){
+      const float closed=Smooth(.45f,.95f,std::min({curl[1],curl[2],curl[3]}));
+      coupled+=3.55f*closed*(1.f-engage[0])*(1.f-out.indexApproach);
+    }
     // Even light flexion narrows the fan.
     const float close=std::max(out.indexApproach,.7f*engage[f]);
     const float base=rest[f]+(together[f]-rest[f])*close+finalCorrection[f]*finalClose;

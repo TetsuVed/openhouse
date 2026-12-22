@@ -1365,6 +1365,72 @@ TEST(HandSkeletonTest, ExperimentalFingersSplay) {
     }
 }
 
+TEST(HandSkeletonTest, PointPeaceApproachAndThumbContact) {
+  const char* file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP();
+  for (bool left : {false, true}) {
+    lh::openvr::HandSkeleton hand;
+    std::string error;
+    ASSERT_TRUE(hand.Load(file, left, &error)) << error;
+    hand.SetExperimental(true);
+    lh::ControllerInput in;
+    auto settle = [&] {
+      for (int i = 0; i < 100; ++i) hand.Update(in, .01);
+    };
+    Eigen::Vector3f axis[2];
+    for (int p = 0; p <= 31; ++p) {
+      in.fingerIndex = p / 255.;
+      settle();
+      for (bool held : {false, true}) {
+        auto b = hand.Current(held);
+        auto tip = [&](int i) { return Eigen::Vector3f(b[i].position.v); };
+        if (!p) axis[held] = (tip(30) - tip(27)).normalized();
+        for (int i = 27; i < 30; ++i) EXPECT_GT(axis[held].dot(tip(i+1) - tip(i)), 0);
+      }
+    }
+    in.fingerIndex = 0;
+    in.fingerRing = in.fingerPinky = 1;
+    settle();
+    EXPECT_LT(hand.Splay(0), -.12f); // peace
+    in.fingerMiddle = .65;
+    settle();
+    EXPECT_LT(hand.Splay(0), -.03f);
+    in.fingerMiddle = 1;
+    settle();
+    EXPECT_NEAR(hand.Splay(0), -.02007f, .001f);
+    for (int t = 0; t <= 100; ++t) {
+      in.trigger = t / 100.;
+      in.triggerTouch = t > 10;
+      in.gripForce = in.trigger;
+      hand.Update(in, .01);
+      EXPECT_NEAR(hand.FilteredCurl(0), 0, .001f);
+      for (bool held : {false, true})
+        for (const auto& b : hand.Current(held)) {
+          ASSERT_TRUE(Eigen::Vector3f(b.position.v).allFinite());
+          const auto& q = b.orientation;
+          ASSERT_NEAR(q.w*q.w + q.x*q.x + q.y*q.y + q.z*q.z, 1, .001);
+        }
+    }
+    in = {};
+    in.thumbstickX = .8;
+    for (bool touch : {false, true}) {
+      in.thumbstickTouch = touch;
+      in.aTouch = false;
+      settle();
+      auto tip = [&](bool held) {
+        auto q = hand.Current(held)[4].orientation;
+        return Eigen::Quaternionf(q.w, q.x, q.y, q.z);
+      };
+      auto free = tip(false), grip = tip(true);
+      in.aTouch = true;
+      settle();
+      // Characterize deflection without a touch bit pending hardware measurements.
+      EXPECT_NEAR(free.angularDistance(tip(false)), touch ? 0 : .62, .03);
+      EXPECT_NEAR(grip.angularDistance(tip(true)), touch ? 0 : .78, .03);
+    }
+  }
+}
+
 // Check both hands against the SteamVR pose library, when LH_HAND_POSES is set.
 TEST(HandSkeletonTest, IndexSplayEstimationBothHandsAndFallback) {
   const char* file = std::getenv("LH_HAND_POSES");
