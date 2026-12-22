@@ -2327,7 +2327,7 @@ void Ui::Estimation() {
     if (!wide) ImGui::Spacing();
     const json opts = Settings(s);
     if (FromVrchat(opts) && opts.value("bodyHeightSource", std::string()) == "VRChat")
-      ImGui::Text("%s", lh::i18n::Fmt(TR("Height %.0f cm from VRChat"), opts.value("bodyHeightCm", 0.0)).c_str());
+      ImGui::Text("%s", lh::i18n::Fmt(TR("Height %.0f cm from VRChat"), opts.value(NOTR("bodyHeightCm"), 0.0)).c_str());
     else
       slider("bodyHeightCm", TR("Your height"), TR("Sizes your shoulders and arms. It's measured when you stand up straight in VR"),
            120, 220, TR("%.0f cm"), 175, 1);
@@ -2535,10 +2535,10 @@ void Ui::EstimationSetup() {
         }
         if (vr.value("eyeHeight", 0.0) > 0) {
           Dot(kGood, fs * 0.28f);
-          ImGui::TextUnformatted(lh::i18n::Fmt(TR("Height %.0f cm from VRChat"), st.value("bodyHeightCm", 0.0)).c_str());
+          ImGui::TextUnformatted(lh::i18n::Fmt(TR("Height %.0f cm from VRChat"), st.value(NOTR("bodyHeightCm"), 0.0)).c_str());
         }
         Dot(cal.contains("legs") ? kGood : kWarn, fs * 0.28f);
-        ImGui::TextUnformatted(cal.contains("legs") ? TR("Legs measured") : TR("Legs not measured, stand still when you calibrate"));
+        ImGui::TextUnformatted(cal.contains(NOTR("legs")) ? TR("Legs measured") : TR("Legs not measured, stand still when you calibrate"));
       }
     } else if (page == kRoles) {
       heading(TR("Pick your tracker roles"), TR("Stand up straight and press Detect roles, or pick them yourself. Move a tracker to find it, it lights up in the list."));
