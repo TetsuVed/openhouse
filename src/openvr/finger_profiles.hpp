@@ -3,6 +3,8 @@
 #include <fstream>
 #include <optional>
 #include <map>
+#include <set>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include "finger_calibration.hpp"
 #include "platform/platform.hpp"
@@ -11,13 +13,14 @@ namespace lh::openvr {
 
 // Shared with driver settings. An unreadable existing file must never become an empty one.
 template<class Change>
-bool UpdateJsonFile(const std::filesystem::path& path, Change change, std::atomic_flag* cancelled = nullptr) {
+bool UpdateJsonFile(const std::filesystem::path& path, Change change, std::atomic_flag* cancelled = nullptr,
+                    nlohmann::json::parser_callback_t validate = {}) {
   using nlohmann::json;
   json file;
   if (std::filesystem::exists(path)) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open settings");
-    file = json::parse(in);
+    file = json::parse(in, validate);
     // A raw NUL also ends a JSON token stream, but does not set the file's EOF bit.
     if (!in.eof() || in.fail() || !file.is_object()) throw std::runtime_error("invalid settings");
   }
@@ -68,6 +71,16 @@ inline FingerSnapshot ReadFingerProfiles(const std::filesystem::path& path, cons
   using nlohmann::json;
   FingerSnapshot result;
   auto& profiles = result.profiles;
+  // Reject ambiguous profiles before the parser can silently replace an earlier key.
+  std::vector<std::set<std::string>> keys;
+  using Event = json::parse_event_t;
+  auto uniqueKeys = [&](int, Event event, json& value) {
+    if (event == Event::object_start) keys.emplace_back();
+    if (event == Event::object_end) keys.pop_back();
+    if (event == Event::key && !keys.back().insert(value.get<std::string>()).second)
+      throw std::runtime_error("duplicate finger profile key");
+    return true;
+  };
   result.committed = UpdateJsonFile(path, [&](json& file) {
     if (file.is_null()) file = {{"version", 1}, {"controllers", json::object()}};
     if (!file.at("version").is_number_integer() || file.at("version") != 1 || !file.at("controllers").is_object())
@@ -97,7 +110,7 @@ inline FingerSnapshot ReadFingerProfiles(const std::filesystem::path& path, cons
       controllers.erase(serial);
     }
     return true;
-  }, cancelled);
+  }, cancelled, uniqueKeys);
   return result;
 }
 

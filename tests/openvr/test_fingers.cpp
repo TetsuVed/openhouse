@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "openvr/controller_inputs.hpp"
 #include "openvr/finger_setup.hpp"
 #include "finger_state.hpp"
 #include "openvr/hand_skeleton.hpp"
@@ -63,16 +64,75 @@ TEST(Fingers, Persistence) {
   const auto valid = read() + " \t\r\n";
   std::ofstream(path, std::ios::binary) << valid;
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("A"), profile);
+  const auto entry = nlohmann::json::parse(valid)["controllers"]["A"].dump();
   for (const std::string& bad : std::vector<std::string>{
            "{", "{}", "null", R"({"version":2,"controllers":{}})", R"({"version":1,"controllers":{"A":{"open":[]}}})",
+           R"({"version":1,"controllers":{"B":)" + entry + R"(},"controllers":{"A":)" + entry + "}}",
+           R"({"version":1,"controllers":{"A":)" + entry + R"(,"\u0041":)" + entry + "}}",
+           R"({"version":1,"controllers":{"A":{"open":[],)" + entry.substr(1) + "}}",
            valid + '\0', valid + '\0' + "damaged"}) {
     std::ofstream(path, std::ios::binary) << bad;
+    EXPECT_THROW(ReadFingerProfiles(path), std::exception);
+    EXPECT_EQ(read(), bad);
     EXPECT_THROW(edit({"A", profile, other}), std::exception);
     EXPECT_EQ(read(), bad);
     EXPECT_THROW(edit({"A", profile, {}}), std::exception);
     EXPECT_EQ(read(), bad);
   }
   fs::remove_all(dir);
+}
+
+TEST(Fingers, TriggerAndGripActionsStayRaw) {
+  struct Mock : ControllerInputs {
+    std::map<std::string, bool> buttons;
+    std::map<std::string, float> axes;
+    Mock() {
+      auto axis = [&](Input i, const char* path) { handles_[i] = i + 1; paths_[i] = path; };
+      auto button = [&](Input i, const char* path) { isBool_[i] = true; axis(i, path); };
+      CreateIndexInputs(button, axis, axis);
+    }
+    vr::EVRInputError UpdateBooleanComponent(vr::VRInputComponentHandle_t h, bool value, double) {
+      buttons[paths_[h - 1]] = value;
+      return vr::VRInputError_None;
+    }
+    vr::EVRInputError UpdateScalarComponent(vr::VRInputComponentHandle_t h, float value, double) {
+      axes[paths_[h - 1]] = value;
+      return vr::VRInputError_None;
+    }
+  };
+  const auto file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP();
+  for (bool calibrated : {false, true}) {
+    Mock host;
+    HandSkeleton hand;
+    std::string error;
+    ASSERT_TRUE(hand.Load(file, false, &error)) << error;
+    hand.SetExperimental(true);
+    if (calibrated) hand.SetProfile(profile);
+    auto check = [&](double pinky, double trigger, bool touch, bool click, double force, float grip, bool held) {
+      lh::ControllerInput raw;
+      raw.fingerMiddle = .70;
+      raw.fingerRing = .65;
+      raw.fingerPinky = pinky;
+      raw.trigger = trigger;
+      raw.triggerTouch = touch;
+      raw.triggerClick = click;
+      raw.gripForce = force;
+      host.SendInputs(raw, &host, 0, "A", [](const std::string& msg) { ADD_FAILURE() << msg; },
+                      [&](const auto& input) { hand.Update(input, .01); });
+      EXPECT_EQ(hand.FilteredCurl(1) == 1.f, calibrated);
+      EXPECT_FLOAT_EQ(host.axes.at("/input/trigger/value"), trigger);
+      EXPECT_EQ(host.buttons.at("/input/trigger/touch"), touch);
+      EXPECT_EQ(host.buttons.at("/input/trigger/click"), click);
+      EXPECT_FLOAT_EQ(host.axes.at("/input/grip/force"), force);
+      EXPECT_FLOAT_EQ(host.axes.at("/input/grip/value"), grip);
+      EXPECT_EQ(host.buttons.at("/input/grip/touch"), held);
+    };
+    // Mean raw curl 0.69 and 0.71, then force dominates without a grip touch.
+    check(.72, .25, true, false, .15, .69f, false);
+    check(.78, .95, true, true, .3, .71f, true);
+    check(.72, 0, false, false, .9, .9f, false);
+  }
 }
 
 TEST(Fingers, ProfileAndDisabledEquivalence) {
