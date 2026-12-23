@@ -332,13 +332,13 @@ TEST(Fingers, ButtonAfterSettlingDoesNotRecheckCachedA1) {
 }
 
 struct Source : lh::runtime::FingerSource {
-  bool attached = true;
+  bool attached = true, ready = true;
   uint64_t epoch = 1;
   lh::runtime::FingerBatch pending{};
-  lh::runtime::FingerConnection Fingers(const std::string&) const override { return {epoch, attached, attached}; }
+  lh::runtime::FingerConnection Fingers(const std::string&) const override { return {epoch, attached, attached && ready}; }
   std::vector<lh::DeviceUpdate> UpdatesWithFingers(std::vector<lh::runtime::FingerConnection>*) const override { return {}; }
   bool SelectFingers(const std::string& id, uint64_t expected) override {
-    return id.empty() || (attached && expected == epoch);
+    return id.empty() || (attached && ready && expected == epoch);
   }
   bool TakeFingers(const std::string&, lh::runtime::FingerBatch& batch) override {
     batch = pending;
@@ -354,7 +354,7 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   FingerFrame frame{1, 0};
   auto connection = source.Fingers("A");
   auto command = [&](const nlohmann::json& request) {
-    return setup.Command(request, 1, 0, 0, true, source, {}, profiles, frame, connection);
+    return setup.Command(request, 1, 0, 0, true, source, {}, profiles, frame, connection, true);
   };
   nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}};
   ++source.epoch;
@@ -395,7 +395,7 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
     FingerFrame frame{1, 0};
     auto command = [&](const char* action, double now) {
       return setup.Command({{"serial","A"},{"action",action},{"epoch",source.epoch},{"generation",setup.generation},
-                            {"step",unsigned(setup.hold.step)}}, 1, now, now, true, source, {}, {}, frame, source.Fingers("A"));
+                            {"step",unsigned(setup.hold.step)}}, 1, now, now, true, source, {}, {}, frame, source.Fingers("A"), true);
     };
     ASSERT_TRUE(command("start", 0));
     setup.hold.step = 11;
@@ -427,14 +427,15 @@ TEST(Fingers, DelayedBatchDoesNotExtendHoldOrRefreshRawMeters) {
   setup.serial = "A";
   setup.client = 1;
   setup.hold.Begin(0);
-  for (int i = 0; i < 4; ++i) source.pending.Push({}, {}, i+1, .3 + i*.02);
+  const lh::runtime::FingerTrigger released{.travelUnknown = false, .clickUnknown = false};
+  for (int i = 0; i < 4; ++i) source.pending.Push({}, released, i+1, .3 + i*.02);
   setup.Poll(source, .36, .36, {}, frame);
-  source.pending.Push({}, {}, 5, .4);
+  source.pending.Push({}, released, 5, .4);
   setup.Poll(source, .95, .95, {}, frame);
   EXPECT_EQ(setup.hold.count, 5u);
   EXPECT_TRUE(setup.hold.measuring);
   EXPECT_FALSE(setup.Status("A", .95, false, false).contains("raw"));
-  source.pending.Push({}, {}, 6, .81);
+  source.pending.Push({}, released, 6, .81);
   setup.Poll(source, 1, 1, {}, frame);
   EXPECT_EQ(setup.hold.step, 1);
 }
@@ -467,7 +468,7 @@ TEST(Fingers, LeaseAndTransitions) {
   auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
     return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", generation ? generation : setup.generation},
-                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"));
+                          {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
   for (int step = 0; step <= 11; ++step) {
     ASSERT_TRUE(command("start"));
@@ -488,7 +489,7 @@ TEST(Fingers, LeaseAndTransitions) {
   setup.hold.step = 1;
   const auto old = setup.generation;
   ASSERT_TRUE(setup.Command({{"action","retry"},{"serial","A"},{"generation",old},{"step",0u}},
-                            1, 1, 1, true, source, {}, profiles, frame, source.Fingers("A")));
+                            1, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true));
   EXPECT_EQ(setup.hold.step, 0);
   EXPECT_FALSE(command("capture", 1, old));
   setup.hold.step = 11;
@@ -512,7 +513,7 @@ TEST(Fingers, OnlyAcceptedRestartsRenewTheLease) {
   auto command = [&](const char* action, double clock, uint64_t client = 1, unsigned step = 0) {
     return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", step}},
-                         client, 10 + clock, clock, true, source, {}, {}, frame, source.Fingers("A"));
+                         client, 10 + clock, clock, true, source, {}, {}, frame, source.Fingers("A"), true);
   };
   ASSERT_TRUE(command("start", 0));
   for (double clock : {.8, 1.6, 2.4}) ASSERT_TRUE(command("retry", clock));
@@ -542,32 +543,38 @@ TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
   auto command = [&](const char* action, uint64_t client = 1) {
     return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", unsigned(setup.hold.step)}},
-                         client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"));
+                         client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
   auto submit = [&](float expected) {
     frame.Apply(hand, source.Fingers("A").ready);
     lh::ControllerInput in;
     in.fingerIndex = .4;
     hand.Update(in, .01);
-    HandSkeleton::Joints joints;
-    hand.Current(false, &joints);
-    frame.Submit(1, true, true);
+    HandSkeleton::Joints joints{};
+    hand.Current(false, frame.wantJoints ? &joints : nullptr);
+    frame.Submit(1, frame.wantJoints, true);
+    EXPECT_FALSE(frame.wantJoints);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(0), expected);
     return joints[9];  // Free-hand index tip.
   };
+  frame.wantJoints = true;
   const auto saved = submit(3.f / 7);
   ASSERT_TRUE(command("start"));
   setup.hold.step = 11;
   setup.hold.candidate = profile;
   setup.hold.candidate.open[0] = .4;
+  // Preview arrives between telemetry ticks, after the last request was consumed.
   ASSERT_TRUE(command("preview"));
   EXPECT_FALSE(frame.Fresh(1));
+  EXPECT_FALSE(command("save"));
+  ASSERT_TRUE(frame.wantJoints);
   EXPECT_NE(submit(0), saved);
   EXPECT_TRUE(setup.Status("A", 1, true, false, frame)["preview"].get<bool>());
   EXPECT_FALSE(command("save", 2));
   EXPECT_FALSE(command("cancel", 2));
   ASSERT_TRUE(command("cancel"));
   EXPECT_FALSE(frame.Fresh(1));
+  frame.wantJoints = true;
   EXPECT_EQ(submit(3.f / 7), saved);
 }
 
@@ -580,10 +587,11 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   FingerProfiles profiles;
   lh::runtime::FingerReport r{};
   FingerFrame frame{1, 0};
-  auto command = [&](const char* action) {
-    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"epoch",source.epoch},
+  bool active = true;
+  auto command = [&](const char* action, uint64_t epoch = 0) {
+    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"epoch",epoch ? epoch : source.epoch},
                           {"step",unsigned(setup.hold.step)}},
-                         1, r.time, r.time, true, source, path, profiles, frame, source.Fingers("B"));
+                         1, r.time, r.time, true, source, path, profiles, frame, source.Fingers("B"), active);
   };
   ASSERT_TRUE(command("start"));
   for (int step = 0; step < 11; ++step) {
@@ -645,6 +653,14 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   lock.Release();
   EXPECT_THROW(setup.write.get(), std::exception);
   EXPECT_EQ(ReadFingerProfiles(path).profiles.at("B"), profile);
+  // The host declined activation. Only Reset is allowed, even before the first A1.
+  active = false;
+  frame.Submit(r.time, true, true);
+  EXPECT_FALSE(command("start"));
+  source.ready = false;
+  frame.Reset();
+  const auto stale = source.epoch++;
+  EXPECT_FALSE(command("reset", stale));
   source.attached = false;
   EXPECT_FALSE(command("reset"));
   source.attached = true;

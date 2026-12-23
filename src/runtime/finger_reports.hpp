@@ -17,7 +17,7 @@ struct FingerReport {
 struct FingerTrigger {
   uint8_t travel = 0;
   bool click = false;
-  bool travelUnknown = false, clickUnknown = false;
+  bool travelUnknown = true, clickUnknown = true;
 };
 
 struct FingerBatch {
