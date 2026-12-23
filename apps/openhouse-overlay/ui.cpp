@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2787,6 +2788,11 @@ void Ui::FingerTracking() {
       else ImGui::TextUnformatted(f.saved ? TR("Calibrated") : TR("Not calibrated"));
       if (f.fileError) ImGui::TextWrapped("%s", TR("Check index_fingers.json and restart the driver."));
       if (fingerSerial_.empty() && !f.fileError && !f.preview) {
+        // A held press must still target the same controller and profile on release.
+        char revisions[64];
+        std::snprintf(revisions, sizeof revisions, "/%" PRIu64 "/%" PRIu64 "/%" PRIu64, f.epoch, connection, f.generation);
+        ImGui::PushID(d.serial.c_str());
+        ImGui::PushID(revisions);
         ImGui::BeginDisabled(f.busy || old || !enabled || !f.sequence);
         if (BigButton(f.saved ? TR("Recalibrate") : TR("Calibrate"))) {
           fingerSerial_ = d.serial;
@@ -2804,6 +2810,8 @@ void Ui::FingerTracking() {
           if (!old && fingerReset_.Matches(hand.serial, f, connection) && hand.serial == d.serial) resetValid = true;
           ImGui::EndDisabled();
         }
+        ImGui::PopID();
+        ImGui::PopID();
       }
       ImGui::PopID();
     }
