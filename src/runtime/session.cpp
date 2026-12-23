@@ -679,10 +679,12 @@ class SessionImpl final : public Session, public InputSinkBase,
     fingers_.count = 0;
     fingers_.overflow = false;
   }
-  void InvalidateFingers(Device& d) {
+  void InvalidateFingers(Device& d, bool linkLost = true) {
     if (d.info.serial == fingerSerial_) ClearSelection();
     ++d.fingerEpoch;
     d.haveFingers = false;
+    // A change-only trigger report can be missed entirely while the link is down.
+    if (linkLost) d.fingerTrigger.travelUnknown = d.fingerTrigger.clickUnknown = true;
   }
   std::string fingerSerial_;
   FingerBatch fingers_;
@@ -2871,7 +2873,7 @@ void SessionImpl::SetDeviceEnabled(const std::string& serial, bool enabled) {
   else disabled_.insert(serial);
   auto found = devices_.find(serial);
   if (found != devices_.end() && found->second.tracker) {
-    if (!enabled) InvalidateFingers(found->second);
+    if (!enabled) InvalidateFingers(found->second, /*linkLost=*/false);
     // Start clean when re-enabled; stale filter state is worse than a fresh bootstrap.
     auto& d = found->second;
     TrackedObjectModel model;

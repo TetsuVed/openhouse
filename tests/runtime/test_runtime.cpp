@@ -628,6 +628,7 @@ TEST(IndexInput, DisabledTriggerChangesReachOnlyCalibrationAfterEnable) {
     input->OnInput("A", a1);
     ASSERT_TRUE(source->TakeFingers("A", batch));
     ASSERT_EQ(batch.count, 1u);
+    EXPECT_FALSE(batch.reports[0].triggerUnknown);
     EXPECT_DOUBLE_EQ(batch.reports[0].trigger, pulled ? 128 / 255. : 0);
     EXPECT_EQ(batch.reports[0].click, clicked);
     const auto raw = session->Updates().at(0).input;
@@ -651,6 +652,9 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   a1.hasExtended = true;
   a1.extended[0] = 0xa1;
   input->OnDeviceAttached(id, config);
+  InputReport released;
+  released.hasTrigger = released.hasButtons = true;
+  input->OnInput(id, released);
   input->OnInput(id, a1);
   const auto live = source->Fingers(id);
   ASSERT_TRUE(source->SelectFingers(id, live.epoch));
@@ -664,6 +668,7 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   // Reset is available on a second controller even before its first A1.
   const std::string other = "LHR-OTHER";
   input->OnDeviceAttached(other, config);
+  input->OnInput(other, released);
   const auto reset = source->Fingers(other);
   ASSERT_TRUE(reset.attached && !reset.ready);
   input->OnClockOffset(other, session->HostNow() - 1);
@@ -686,6 +691,7 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   EXPECT_TRUE(source->Fingers(id).ready);
   EXPECT_FALSE(source->SelectFingers(id, live.epoch));
   EXPECT_TRUE(source->SelectFingers(id, wired.epoch));
+  input->OnInput(id, a1);
 
   // Delayed IMU packets cannot restore liveness. Recovery invalidates the old Reset epoch once.
   input->OnImu(other, {.1});
@@ -699,7 +705,15 @@ TEST(IndexInput, SameConfigAttachAfterSilenceNeedsFreshFingers) {
   EXPECT_NE(recovered.epoch, reset.epoch);
   input->OnImu(other, {2.001});
   EXPECT_EQ(source->Fingers(other), recovered);
-  EXPECT_TRUE(source->TakeFingers(id, batch));
+  ASSERT_TRUE(source->TakeFingers(id, batch));
+  ASSERT_EQ(batch.count, 1u);
+  EXPECT_TRUE(batch.reports[0].triggerUnknown);
+  input->OnInput(other, a1);
+  ASSERT_TRUE(source->SelectFingers(other, recovered.epoch));
+  input->OnInput(other, a1);
+  ASSERT_TRUE(source->TakeFingers(other, batch));
+  ASSERT_EQ(batch.count, 1u);
+  EXPECT_TRUE(batch.reports[0].triggerUnknown);
 }
 
 #ifdef LH_TEST_USB
@@ -719,61 +733,85 @@ TEST(IndexInput, TriggerChangesNeedIndependentConfirmedUpdatesAcrossRadioGaps) {
   a1.extended[0] = 0xa1;
   travel.hasTrigger = true;
   buttons.hasButtons = true;
+  auto pull = travel, click = buttons;
+  pull.trigger = 128;
+  click.buttons = 1;
   auto hold = [&](bool blocked) {
-    input->OnInput(id, a1);
+    for (int i = 0; i < 5; ++i) delivery->OnUsbInput(id, a1, 1 + i * .125);
     FingerBatch batch;
     ASSERT_TRUE(source->TakeFingers(id, batch));
-    ASSERT_GT(batch.count, 0u);
-    const auto& sample = batch.reports[batch.count - 1];
-    ASSERT_NE(sample.sequence, 0u);
+    ASSERT_GE(batch.count, 5u);
     openvr::FingerCalibration calibration;
-    calibration.Begin(sample.time - .4);
-    ASSERT_TRUE(calibration.Receive(sample));
+    calibration.Begin(.6);
+    for (size_t i = batch.count - 5; i < batch.count; ++i)
+      ASSERT_TRUE(calibration.Receive(batch.reports[i]));
     EXPECT_STREQ(calibration.error, blocked ? "trigger" : "");
-    EXPECT_EQ(calibration.count, blocked ? 0u : 1u);
+    EXPECT_EQ(calibration.step, blocked ? 0 : 1);
   };
+  auto select = [&] {
+    EXPECT_FALSE(source->Fingers(id).ready);
+    input->OnInput(id, a1);
+    ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+  };
+  select();
+  hold(true);
+  input->OnInput(id, travel);
+  hold(true);
+  input->OnInput(id, buttons);
+  hold(false);
+  input->OnDeviceAttached(id, config.dump());
+  hold(false);
+  session->SetDeviceEnabled(id, false);
+  session->SetDeviceEnabled(id, true);
+  select();
+  hold(false);
+
+  // Even a known release can change silently across a gap. Recheck both fields.
   for (bool pulled : {false, true}) for (bool clicked : {false, true}) {
     delivery->OnRadioIdentity(id, false);
-    travel.trigger = 128;
-    buttons.buttons = 1;
-    if (pulled) input->OnInput(id, travel);
-    if (clicked) input->OnInput(id, buttons);
+    if (pulled) input->OnInput(id, pull);
+    if (clicked) input->OnInput(id, click);
     input->OnInput(id, a1);
     const auto raw = session->Updates().at(0).input;
     ASSERT_TRUE(raw);
     EXPECT_DOUBLE_EQ(raw->trigger, pulled ? 128 / 255. : 0);
     EXPECT_EQ(raw->triggerClick, clicked);
-    travel.trigger = 0;
-    buttons.buttons = 0;
     delivery->OnRadioIdentity(id, true);
-    EXPECT_FALSE(source->Fingers(id).ready);
-    input->OnInput(id, a1);
-    ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
-    hold(pulled || clicked);
-    if (pulled) input->OnInput(id, travel);
-    hold(clicked);
-    if (clicked) input->OnInput(id, buttons);
+    select();
+    hold(true);
+    input->OnInput(id, clicked ? buttons : travel);
+    hold(true);
+    input->OnInput(id, clicked ? travel : buttons);
     hold(false);
   }
 
-  // A held trigger need not send another change when the same serial reconnects.
-  auto pull = travel, click = buttons;
-  pull.trigger = 128;
-  click.buttons = 1;
+  // The pull may have been missed entirely. A full press and release resolves both fields.
+  input->OnDeviceDetached(id);
+  input->OnDeviceAttached(id, config.dump());
+  select();
+  hold(true);
+  input->OnInput(id, pull);
+  input->OnInput(id, click);
+  hold(true);
+  input->OnInput(id, travel);
+  hold(true);
+  input->OnInput(id, buttons);
+  hold(false);
+
   for (const auto& pressed : {pull, click}) {
     input->OnInput(id, pressed);
     delivery->OnRadioIdentity(id, false);
     input->OnDeviceDetached(id);
     input->OnDeviceAttached(id, config.dump());
     delivery->OnRadioIdentity(id, true);
-    EXPECT_FALSE(source->Fingers(id).ready);
-    input->OnInput(id, a1);
-    ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+    select();
     hold(true);
     const auto raw = session->Updates().at(0).input;
     ASSERT_TRUE(raw);
     EXPECT_EQ(raw->trigger, 0);
     EXPECT_FALSE(raw->triggerClick);
+    input->OnInput(id, pressed.hasTrigger ? buttons : travel);
+    hold(true);
     input->OnInput(id, pressed.hasTrigger ? travel : buttons);
     hold(false);
   }
@@ -788,8 +826,7 @@ TEST(IndexInput, TriggerChangesNeedIndependentConfirmedUpdatesAcrossRadioGaps) {
   delivery->OnRadioIdentity(id, true);
   input->OnInput(id, buttons);
   session->SetDeviceEnabled(id, true);
-  input->OnInput(id, a1);
-  ASSERT_TRUE(source->SelectFingers(id, source->Fingers(id).epoch));
+  select();
   hold(true);
   input->OnInput(id, travel);
   hold(false);

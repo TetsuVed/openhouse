@@ -11,7 +11,7 @@ struct FingerFrame {
   uint64_t sequence = 0;
   double time = -1;
   std::optional<FingerProfile> profile{};
-  bool pending = false, reconnect = false;
+  bool pending = false, reconnect = false, wantJoints = false;
 
   void SetProfile(std::optional<FingerProfile> next) {
     profile = next;
@@ -30,6 +30,7 @@ struct FingerFrame {
   }
 
   void Submit(double now, bool captured, bool success) {
+    wantJoints = false;
     if (!success) time = -1;
     else if (captured) { time = now; ++sequence; }
   }
@@ -94,13 +95,13 @@ struct FingerSetup {
 
   bool Command(const json& j, uint64_t sender, double now, double clock, bool enabled,
                runtime::FingerSource& source, const std::filesystem::path& path, const FingerProfiles& profiles,
-               FingerFrame& frame, const runtime::FingerConnection& connection) {
+               FingerFrame& frame, const runtime::FingerConnection& connection, bool active) {
     const auto* name = CommandSerial(j);
     if (!name || name->empty() || !j.contains("generation") || !j.at("generation").is_number_unsigned() ||
         j.at("generation") != generation || !j.contains("action")) return false;
     const auto& id = *name;
     const auto& action = j.at("action");
-    if (!sender || (write.valid() && action != "keepAlive" && action != "cancel") ||
+    if (!sender || (!active && action != "reset") || (write.valid() && action != "keepAlive" && action != "cancel") ||
         !connection.attached || source.Fingers(id) != connection) return false;
     if (!client) {
       if (!j.contains("epoch") || !j.at("epoch").is_number_unsigned() || j.at("epoch") != connection.epoch) return false;
@@ -133,6 +134,7 @@ struct FingerSetup {
       hold.Begin(now);
     } else if (action == "preview" && hold.step == hold.kVerified && !hold.preview) {
       frame.SetProfile(hold.candidate);
+      frame.wantJoints = true;  // The previous telemetry request may already have been consumed.
       lastPreview = now;
       hold.preview = true;
     } else if (action == "save" && hold.preview && frame.Fresh(now)) {

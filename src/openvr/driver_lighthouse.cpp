@@ -636,16 +636,16 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
   lh::openvr::FingerFrame fingerFrame;
   lh::runtime::FingerConnection connection;
 
-  bool FingerConnected() const { return Active() && connection.attached && info_.role == lh::DeviceRole::Controller &&
-                                      info_.controllerType == lh::ControllerType::Index; }
+  bool FingerAttached() const { return connection.attached && info_.role == lh::DeviceRole::Controller &&
+                                     info_.controllerType == lh::ControllerType::Index; }
   bool SkeletonLeft() const { return info_.controllerRole == "left_hand"; }
   void PublishFingers(nlohmann::json& status, double now) {
     status["left"] = SkeletonLeft();
     status["attached"] = connection.attached;
     if (connection.identityUnconfirmed) status["identityUnconfirmed"] = true;
     status["epoch"] = connection.epoch;
-    if (!FingerConnected() || !connection.ready) return;
-    wantJoints_ = true;
+    if (!Active() || !FingerAttached() || !connection.ready) return;
+    fingerFrame.wantJoints = true;
     if (fingerFrame.time < 0 || now < fingerFrame.time) return;
     status["frame"] = {{"sequence", fingerFrame.sequence}, {"age", now - fingerFrame.time}, {"mode", fingerMode_},
                        {"joints", joints_}, {"curl", fingerCurl_}, {"splay", fingerSplay_}};
@@ -1282,7 +1282,7 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
       }
       if (!g_recorder.On()) lastFingerDiagnostic_ = -1e300;
       for (bool withController : {true, false}) {
-        const bool capture = wantJoints_ && !withController && skeleton == &skeleton_;
+        const bool capture = fingerFrame.wantJoints && !withController && skeleton == &skeleton_;
         const auto bones = skeleton->Current(withController, capture ? &joints_ : nullptr);
         const auto result = VRDriverInput()->UpdateSkeletonComponent(
             handle, withController ? VRSkeletalMotionRange_WithController : VRSkeletalMotionRange_WithoutController,
@@ -1290,7 +1290,6 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
         if (!withController && skeleton == &skeleton_)
           fingerFrame.Submit(now, capture && connection.ready, result == VRInputError_None);
         if (capture) {
-          wantJoints_ = false;
           fingerMode_ = skeleton->Personalized() ? "calibrated" : skeleton->Experimental() ? "experimental" : "disabled";
           for (int i = 0; i < 4; ++i) {
             fingerCurl_[i] = skeleton->FilteredCurl(i);
@@ -1397,7 +1396,6 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
   double lastFingerDiagnostic_ = -1e300;
   lh::ControllerInput skeletonInput_;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
-  bool wantJoints_ = false;
   const char* fingerMode_ = "disabled";
   lh::openvr::HandSkeleton::Joints joints_{};
   std::array<float, 4> fingerCurl_{}, fingerSplay_{};
@@ -1828,7 +1826,7 @@ class Provider : public IServerTrackedDeviceProvider {
   void PollFingers(double now) {
     if (!setup_.client) return;
     const auto device = devices_.find(setup_.serial);
-    if (!g_experimentalFingers || device == devices_.end() || !device->second->FingerConnected() ||
+    if (!g_experimentalFingers || device == devices_.end() || !device->second->Active() || !device->second->FingerAttached() ||
         !g_telemetry.Connected(setup_.client)) return CancelFingers();
     setup_.Poll(*source_, now, SteadyNow(), profiles_, device->second->fingerFrame);
   }
@@ -2680,10 +2678,10 @@ class Provider : public IServerTrackedDeviceProvider {
           PollFingers(now);
           auto device = devices_.find(*id);
           const bool writing = setup_.write.valid();
-          if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerConnected() &&
+          if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerAttached() &&
               g_telemetry.Connected(c.client) &&
               setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers, *source_, profilePath_, profiles_,
-                             device->second->fingerFrame, device->second->connection)) {
+                             device->second->fingerFrame, device->second->connection, device->second->Active())) {
             if (!writing && setup_.write.valid()) {
               fingerReply_ = std::move(reply);
               continue;
