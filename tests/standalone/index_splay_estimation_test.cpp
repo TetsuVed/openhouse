@@ -1,5 +1,6 @@
 #include "openvr/index_splay_estimation.hpp"
 #include "runtime/index_input.hpp"
+#include "openvr/finger_calibration.hpp"
 #include "transport/usb/report_parser.hpp"
 #ifdef NDEBUG
 #undef NDEBUG
@@ -149,7 +150,70 @@ static void FilterAndBounds() {
   }
 }
 
+static void Calibration() {
+  ControllerInputDecoder d;
+  InputReport packet;
+  packet.hasTrigger = true;
+  d.Apply(packet, 0);
+  assert(!d.FingerSequence());
+  packet.hasExtended = true;
+  packet.extended[0] = 0xa1;
+  d.Apply(packet, 1);
+  assert(!d.Apply(packet, 2) && d.FingerSequence() == 2);
+  packet.hasExtended = false;
+  d.Apply(packet, 3);
+  assert(d.FingerSequence() == 2);
+
+  openvr::FingerCalibration c;
+  runtime::FingerReport r{};
+  auto hold = [&](double value, int lifted = -1) {
+    c.Begin(r.time + .1);
+    r.proximity.fill(value);
+    if (lifted >= 0) r.proximity[lifted] = .1;
+    for (int i = 0; i < 5; ++i) {
+      ++r.sequence;
+      r.time = c.start + .3 + .125*i;
+      assert(c.Receive(r) && c.Receive(r));
+      assert(c.count == size_t(i+1));
+    }
+  };
+  c.Begin(0);
+  r.time = .4;
+  assert(c.Receive(r) && !c.count);
+  c.Tick(4);
+  assert(!c.measuring && c.step == 0);
+  hold(.5);
+  hold(0);
+  hold(.15);
+  assert(c.step == 2 && c.failedFinger == 0);
+  hold(.8);
+  hold(.8);
+  assert(c.step == 3);
+  for (int i = 0; i < 4; ++i) {
+    hold(.8, i);
+    hold(.8);
+  }
+  assert(c.step == c.kVerified && !c.neighbours);
+  assert(!c.Receive({}));
+  for (double invalid : {NAN, INFINITY, -1.f, 2.f}) {
+    c.Begin(r.time);
+    ++r.sequence;
+    r.time += .4;
+    r.proximity[1] = invalid;
+    assert(c.Receive(r) && !c.measuring && !c.haveRaw);
+  }
+  c.Begin(r.time);
+  for (int i = 0; i < 6; ++i) {
+    r.proximity[1] = i % 2;
+    ++r.sequence;
+    r.time += .2;
+    assert(c.Receive(r));
+  }
+  assert(c.failedFinger == 1);
+}
+
 int main() {
+  Calibration();
   DecodeAndFan(); std::cout<<"PASS: native 0x0700 parser -> Index decoder -> fan (synthetic Doorman-format reports)\n";
   RatioThumbAndIndex(); std::cout<<"PASS: ratio, continuous index, thumb distal targets and touch gating\n";
   LiveCaptureFanCue(); std::cout<<"PASS: capture-derived open-hand cue, preserved curl, fallback and smoothing\n";
