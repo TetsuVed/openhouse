@@ -1612,6 +1612,12 @@ void UsbTransport::RunTouchMap(std::shared_ptr<TouchMapRun> run) {
     }
     pause(35);
   }
+  // Do not serve or renew samples while shutting down the firmware stream.
+  {
+    std::lock_guard lock(touchMutex_);
+    run->cancelled = true;
+    run->sample = {};
+  }
   // Toggle off the temporary firmware debug output; verify and retry as in #297.
   if (started && sameReceiver()) {
     send();

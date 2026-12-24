@@ -313,7 +313,7 @@ static void TouchMapParserAndLayout() {
   assert(ConsumePadBlocks(part,&pads)==1);
   for(int i=0;i<42;++i) assert(pads[i]==i*6);
   std::string invalid = block;
-  invalid.replace(invalid.find("252"),3,"256");
+  invalid.replace(invalid.find("246"),3,"256");
   assert(ConsumePadBlocks(invalid,&pads)==0);
   std::string ignored = block;
   ignored.replace(0,13,"Fingers Raw:");
