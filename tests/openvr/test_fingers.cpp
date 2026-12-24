@@ -252,7 +252,7 @@ TEST(Fingers, CalibratedIndexApproachAndTipSpacing) {
   }
 }
 
-TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
+TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
   FingerCalibration c{};
   c.candidate = profile;
   c.step = 3;
@@ -266,16 +266,31 @@ TEST(Fingers, VerifyFromPreviousReturnAndRejectTriggerOnlyChanges) {
       ASSERT_TRUE(c.Receive(r));
     }
   };
-  hold({.1, .4, .8, .9});
+  // Wrong finger and whole-fist movement must not pass.
+  hold({.1, .7, .3, .4});
+  EXPECT_STREQ(c.error, "curl");
+  hold(profile.closed);
+  EXPECT_STREQ(c.error, "wholeHand");
+  EXPECT_EQ(c.neighbours, 0u);
+  hold({.8, .5, .3, .4}); // index curl, substantial middle movement
   EXPECT_EQ(c.neighbours, 2u);
-  hold({.4, .7, .8, .9});
+  hold({.6, .2, .3, .4});
   EXPECT_STREQ(c.error, "return");
-  hold({.8, .5, .8, .9});
-  hold({.8, .4, .8, .9}); // 0.6 to 0.4, insufficient despite absolute curl
-  EXPECT_STREQ(c.error, "lift");
-  hold({.8, .2, .8, .9});
-  hold({.8, .5, .8, .9});
+  hold({.1, .5, .3, .4});
+  EXPECT_STREQ(c.error, "open"); // next finger not relaxed
+  hold({.1, .25, .3, .4});
+  hold({.1, .35, .3, .4}); // insufficient rise from previous return
+  EXPECT_STREQ(c.error, "curl");
+  hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
+  hold(profile.open);
   EXPECT_EQ(c.step, 7);
+  hold({.1, .7, .8, .9}); // ring curl: both neighbors fully curl too
+  EXPECT_EQ(c.step, 8);
+  hold(profile.open);
+  EXPECT_EQ(c.step, 9);
+  hold({.1, .2, .7, .9});
+  hold(profile.open);
+  EXPECT_EQ(c.step, 11);
   c.Begin(r.time);
   r.time += .4;
   r.sequence = 0;
@@ -598,8 +613,8 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
     ASSERT_EQ(setup.hold.step, step);
     ASSERT_TRUE(command("keepAlive"));
     ASSERT_TRUE(command("capture"));
-    r.proximity = step == 0 ? profile.rest : step == 1 ? profile.open : profile.closed;
-    if (step >= 3 && step % 2) r.proximity[(step-3)/2] = profile.open[(step-3)/2];
+    r.proximity = step == 0 ? profile.rest : step == 2 ? profile.closed : profile.open;
+    if (step >= 3 && step % 2) r.proximity[(step-3)/2] = profile.closed[(step-3)/2];
     for (int i = 0; i < 6; ++i) {
       r.time += .2;
       ++r.sequence;
