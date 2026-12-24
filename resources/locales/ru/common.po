@@ -188,12 +188,6 @@ msgstr "Имя"
 msgid "Reading..."
 msgstr "Чтение…"
 
-#: apps/doorman-dongle-manager/ui.cpp:1265
-#: apps/openhouse-overlay/ui.cpp:2840
-#: apps/openhouse-overlay/ui.cpp:2841
-msgid "On"
-msgstr "Включена"
-
 #: apps/doorman-dongle-manager/ui.cpp:1270
 #: apps/openhouse-installer/ui.cpp:4156
 #: apps/openhouse-overlay/ui.cpp:699
@@ -462,7 +456,7 @@ msgstr "Управление базовыми станциями"
 msgid "Repeaters"
 msgstr "Ретрансляторы"
 
-#: apps/openhouse-overlay/ui.cpp:2973
+#: apps/openhouse-overlay/ui.cpp:2947
 #: apps/openhouse-updater/ui.cpp:1090
 msgid "Retry"
 msgstr "Повторить"

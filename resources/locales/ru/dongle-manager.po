@@ -678,6 +678,10 @@ msgstr "Все устройства придётся сопрягать зано
 msgid "%d of %d paired"
 msgstr "Сопряжено %d из %d"
 
+#: apps/doorman-dongle-manager/ui.cpp:1265
+msgid "On"
+msgstr "Включена"
+
 #: apps/doorman-dongle-manager/ui.cpp:1301
 msgid "Spare"
 msgstr "Запасное"

@@ -490,7 +490,7 @@ TEST(Fingers, SparseVerificationCombinesTwoCyclesWithoutCachedSamples) {
     ASSERT_TRUE(c.Receive(r));
   };
   c.Begin(0);
-  auto weak = profile.open; weak[0] += .21; weak[1] += .10; // normalized rise .30
+  auto weak = profile.open; weak[0] += .175; weak[1] += .10; // normalized rise .25
   observe(.05, weak); // arrives before the old blind settling period
   observe(.60, weak, false);
   EXPECT_EQ(c.count, 1u);
@@ -502,21 +502,134 @@ TEST(Fingers, SparseVerificationCombinesTwoCyclesWithoutCachedSamples) {
   observe(1.4, profile.open);
   ASSERT_EQ(c.step, 5);
   c.Begin(1.5);
-  observe(1.6, weak);
-  observe(2.2, weak);
-  EXPECT_EQ(c.step, 5); // two weak curls cannot satisfy combined excursion
-  auto strong = profile.open; strong[0] += .35; strong[1] += .2;
-  observe(2.3, strong);
-  observe(2.9, strong);
+  auto strong = profile.open; strong[0] += .28; strong[1] += .2;
+  observe(1.6, strong);
+  observe(2.2, strong);
   ASSERT_EQ(c.step, 6);
   c.Begin(3);
   observe(3.1, profile.open);
   observe(3.7, profile.open);
   EXPECT_EQ(c.step, 7);
   EXPECT_NEAR(c.coupling[0][0], 1, 1e-6);
-  EXPECT_NEAR(c.coupling[0][1], (.2/.3 + .4/.5)/2, 1e-6);
+  EXPECT_NEAR(c.coupling[0][1], (.2/.25 + .4/.4)/2, 1e-6);
   EXPECT_EQ(c.neighbours, 2u);
   EXPECT_EQ(c.candidate, profile);
+}
+
+TEST(Fingers, ChangedGripNaturalCyclesKeepConfirmedBaselineAndEndpoints) {
+  FingerCalibration c{};
+  const FingerProfile changed{{.18,.22,.26,.33},{.30,.40,.48,.60},{.78,.75,.84,.93}};
+  lh::runtime::FingerReport r{};
+  auto report = [&](FingerValues pose, double dt = .125) {
+    r.time += dt; ++r.sequence; r.proximity = pose;
+    ASSERT_TRUE(c.Receive(r));
+  };
+  // Drumming does not become an endpoint, despite larger excursions.
+  for (int i = 0; i < 6; ++i) report(i%2 ? FingerValues{.95,.95,.95,.95} : FingerValues{.02,.04,.05,.06});
+  EXPECT_EQ(c.prepCount, 6u);
+  auto hold = [&](FingerValues pose) {
+    c.Begin(r.time);
+    for (int i = 0; i < 6; ++i) report(pose, .3);
+  };
+  hold(changed.rest); hold(changed.closed); hold(changed.open);
+  ASSERT_EQ(c.step, 3);
+  EXPECT_EQ(c.candidate, changed);
+  for (int f = 0; f < 4; ++f) {
+    for (int k = 0; k < 2; ++k) {
+      auto pose = changed.open;
+      pose[f] += (changed.closed[f]-changed.open[f]) * .25;
+      if (f > 0) pose[f-1] += (changed.closed[f-1]-changed.open[f-1]) * .22;
+      if (f < 3) pose[f+1] += (changed.closed[f+1]-changed.open[f+1]) * .22;
+      if (f == 2) pose[0] += (changed.closed[0]-changed.open[0]) * .19;
+      // A late sample near the open position must not redefine the baseline.
+      c.Begin(r.time);
+      auto transitional = changed.open;
+      transitional[f] += (changed.closed[f]-changed.open[f]) * .09;
+      report(transitional, .05);
+      for (int j = 0; j < 5; ++j) report(pose, .25);
+      ASSERT_EQ(c.step, 4 + 4*f + 2*k);
+      hold(changed.open);
+    }
+    ASSERT_EQ(c.step, 7 + 4*f);
+  }
+  EXPECT_EQ(c.candidate, changed);
+}
+
+TEST(Fingers, NextFingerNeedsVerifiedRelaxationNotSingleSample) {
+  FingerCalibration c{}; c.candidate = profile; c.step = 7; c.initial[1] = .7f;
+  lh::runtime::FingerReport r{}; r.proximity = profile.open;
+  c.Begin(0);
+  r.time = .1; r.sequence = 1; ASSERT_TRUE(c.Receive(r));
+  EXPECT_FALSE(c.baselineReady);
+  r.time = .7; r.sequence = 2; ASSERT_TRUE(c.Receive(r));
+  EXPECT_TRUE(c.baselineReady);
+  EXPECT_EQ(c.step, 7);
+  r.proximity[1] += .2;
+  r.time = .8; r.sequence = 3; ASSERT_TRUE(c.Receive(r));
+  r.time = 1.4; r.sequence = 4; ASSERT_TRUE(c.Receive(r));
+  EXPECT_EQ(c.step,8);
+}
+
+TEST(Fingers, WeakCycleCanBeReplacedWithoutLosingOtherCycle) {
+  FingerCalibration c{}; c.candidate = profile; c.step = 3;
+  lh::runtime::FingerReport r{};
+  auto hold = [&](FingerValues p) {
+    c.Begin(r.time);
+    for (int i = 0; i < 3; ++i) {
+      ++r.sequence; r.time += .3; r.proximity = p; ASSERT_TRUE(c.Receive(r));
+    }
+  };
+  auto weak = profile.open; weak[0] += .7*.19;
+  auto better = profile.open; better[0] += .7*.21;
+  hold(weak); hold(profile.open); ASSERT_EQ(c.step, 5);
+  hold(better); hold(profile.open);
+  ASSERT_EQ(c.step, 3);
+  EXPECT_STREQ(c.error,"repeatCycle");
+  EXPECT_TRUE(c.cycles[1].complete);
+  auto strong = profile.open; strong[0] += .7*.35;
+  hold(strong); hold(profile.open);
+  EXPECT_EQ(c.step, 7);
+  EXPECT_EQ(c.candidate, profile);
+}
+
+TEST(Fingers, RepeatedLowerIndexReturnsRequestOpenReferenceWithoutChangingProfile) {
+  FingerCalibration c{}; c.candidate = profile; c.step = 3;
+  c.candidate.open[0] = .18; c.candidate.closed[0] = .88;
+  const auto original = c.candidate;
+  lh::runtime::FingerReport r{};
+  auto hold = [&](FingerValues p) {
+    c.Begin(r.time);
+    for (int i = 0; i < 6; ++i) {
+      ++r.sequence; r.time += .3; r.proximity = p; ASSERT_TRUE(c.Receive(r));
+    }
+  };
+  auto curled = original.open; curled[0] += .35;
+  auto relaxed = original.open; relaxed[0] = .09;
+  hold(curled); hold(relaxed); hold(curled); hold(relaxed);
+  ASSERT_EQ(c.step, 2);
+  EXPECT_STREQ(c.error,"openReference");
+  EXPECT_EQ(c.candidate, original);
+  hold(relaxed);
+  EXPECT_EQ(c.step, 3);
+  EXPECT_DOUBLE_EQ(c.candidate.open[0], .09);
+  EXPECT_EQ(c.candidate.closed, original.closed);
+}
+
+TEST(Fingers, TransientGripAndTriggerDoNotContaminateVerification) {
+  FingerCalibration c{}; c.candidate = profile; c.step = 3;
+  lh::runtime::FingerReport r{}; r.proximity = profile.open; r.proximity[0] = .7;
+  c.Begin(0);
+  r.time = .05; r.sequence = 1; r.grip = .4; ASSERT_TRUE(c.Receive(r));
+  EXPECT_TRUE(c.measuring); EXPECT_EQ(c.count,0u);
+  r.time = .1; r.sequence = 2; r.grip = 0; r.trigger = .10; ASSERT_TRUE(c.Receive(r));
+  EXPECT_EQ(c.count,0u);
+  r.trigger = 0;
+  r.time = .2; r.sequence = 3; ASSERT_TRUE(c.Receive(r));
+  r.time = .8; r.sequence = 4; ASSERT_TRUE(c.Receive(r));
+  EXPECT_EQ(c.step,4);
+  c.Begin(1);
+  r.time = 1.1; r.sequence = 5; r.grip = .5; ASSERT_TRUE(c.Receive(r));
+  c.Tick(5); EXPECT_STREQ(c.error,"grip"); EXPECT_EQ(c.step,4);
 }
 
 TEST(Fingers, VerificationWaitsForStableWindowAndRejectsSparseReferences) {
@@ -674,27 +787,17 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   EXPECT_EQ(setup.serial, "A");
 }
 
-TEST(Fingers, OptionalSensorDiagnosticsPreserveLivePreview) {
+TEST(Fingers, LegacyDiagnosticFieldDoesNotAffectLivePreview) {
   using State = openhouse::viewer::FingerState;
   FingerSetup setup;
   auto status = setup.Status("A", 0, false, false);
   status["frame"] = {{"sequence",1u},{"age",0.0},{"mode","experimental"},
       {"joints",State::Joints{}},{"curl",std::array<float,4>{.1,.2,.3,.4}},
       {"splay",std::array<float,4>{}}};
-  auto parse = [&] { return State::Parse(nlohmann::json::parse(status.dump())); };
-  ASSERT_TRUE(parse());
-  EXPECT_FALSE(parse()->sensors);
-  status["frame"]["sensors"] = {{"proximity",std::array<float,4>{.2,.3,.4,.5}},
-      {"pressure",std::array<float,3>{.1,.2,.3}},{"touch",63u},{"effectiveTouch",56u}};
-  auto state = parse();
-  ASSERT_TRUE(state && state->sensors);
-  EXPECT_EQ(state->sensors->touch, 63u);
-  EXPECT_EQ(state->sensors->effectiveTouch, 56u);
-  EXPECT_FLOAT_EQ(state->sensors->proximity[0], .2f);
-  status["frame"]["sensors"]["touch"] = -1;
-  state = parse();
+  ASSERT_TRUE(State::Parse(status));
+  status["frame"]["sensors"] = {{"touch",-1}};
+  auto state = State::Parse(status);
   ASSERT_TRUE(state);
-  EXPECT_FALSE(state->sensors);
   EXPECT_EQ(state->sequence, 1u);
 }
 

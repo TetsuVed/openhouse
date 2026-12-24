@@ -187,12 +187,6 @@ msgstr "Ad"
 msgid "Reading..."
 msgstr "Okunuyor..."
 
-#: apps/doorman-dongle-manager/ui.cpp:1265
-#: apps/openhouse-overlay/ui.cpp:2840
-#: apps/openhouse-overlay/ui.cpp:2841
-msgid "On"
-msgstr "Açık"
-
 #: apps/doorman-dongle-manager/ui.cpp:1270
 #: apps/openhouse-installer/ui.cpp:4156
 #: apps/openhouse-overlay/ui.cpp:699
@@ -461,7 +455,7 @@ msgstr "Base station'ları yönet"
 msgid "Repeaters"
 msgstr "Repeater'lar"
 
-#: apps/openhouse-overlay/ui.cpp:2973
+#: apps/openhouse-overlay/ui.cpp:2947
 #: apps/openhouse-updater/ui.cpp:1090
 msgid "Retry"
 msgstr "Tekrar dene"
