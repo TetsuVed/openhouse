@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "runtime/finger_reports.hpp"
+#include "finger_calibration_protocol.hpp"
 
 namespace lh::openvr {
 
@@ -30,10 +31,10 @@ struct FingerProfile {
   }
 };
 
-// Steps 0..2 measure rest, closed, open (in that order). Each natural curl from an open hand
-// is followed by an extension/return hold. Neighbor motion is not a failure.
+// Steps 0..2 measure rest, closed, open (in that order). Two natural curls per finger from an open hand; each
+// curl is followed by an extension/return hold. Neighbor motion is not a failure.
 struct FingerCalibration {
-  static constexpr int kVerified = 11;
+  static constexpr int kVerified = finger_calibration_protocol::kVerified;
   FingerProfile candidate;
   FingerValues widths{}, raw{};
   std::array<float, 4> initial{};
@@ -107,7 +108,7 @@ struct FingerCalibration {
       variation[i] = percentile(.9) - percentile(.1);
       // Endpoint measurements need all channels stable. During verification,
       // only the highlighted finger must be stable; adjacent fingers may move.
-      if (variation[i] > .060000001 && (step < 3 || i == (step-3)/2))
+      if (variation[i] > .060000001 && (step < 3 || i == finger_calibration_protocol::Finger(step)))
         return Reject("unstable", i);
     }
     if (step < 3) {
@@ -123,9 +124,9 @@ struct FingerCalibration {
       }
       widths = next;
     } else {
-      const int finger = (step - 3) / 2;
+      const int finger = finger_calibration_protocol::Finger(step);
       const auto curl = candidate.Targets(median);
-      if (step % 2) {
+      if (finger_calibration_protocol::Curl(step)) {
         const float rise = curl[finger] - initial[finger];
         if (rise < .35f - 1e-6f) return Reject("curl", finger);
         // A whole fist does not demonstrate which channel is moving. Two neighbors
@@ -146,7 +147,7 @@ struct FingerCalibration {
         if (peak - curl[finger] < .25f - 1e-6f || curl[finger] > std::min(.30f, initial[finger] + .20f) + 1e-6f)
           return Reject("return", finger);
         // Relax the next finger before measuring its curl. The others need not be still.
-        if (finger < 3 && curl[finger+1] > .30f + 1e-6f) return Reject("open", finger+1);
+        if (finger_calibration_protocol::LastReturn(step) && finger < 3 && curl[finger+1] > .30f + 1e-6f) return Reject("open", finger+1);
         initial = curl;
       }
     }

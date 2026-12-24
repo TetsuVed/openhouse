@@ -5,10 +5,17 @@
 #include <string_view>
 #include <nlohmann/json.hpp>
 #include "openvr/finger_overrides_json.hpp"
+#include "openvr/finger_calibration_protocol.hpp"
 
 namespace openhouse::viewer {
 
 struct FingerState {
+  struct Sensors {
+    std::array<float, 4> proximity{};
+    std::array<float, 3> pressure{};
+    unsigned touch = 0, effectiveTouch = 0;
+  };
+  std::optional<Sensors> sensors;
   using Joints = std::array<std::array<float, 3>, 25>;
   uint64_t generation = 0, sequence = 0, epoch = 0;
   std::optional<bool> left;
@@ -68,7 +75,7 @@ struct FingerState {
       }
       if (j.contains("workflow")) {
         if (!j.at("workflow").is_number_integer()) return {};
-        f.naturalWorkflow = j.at("workflow") == 2;
+        f.naturalWorkflow = j.at("workflow") == lh::openvr::finger_calibration_protocol::kWorkflow;
       }
       if (j.contains("left")) f.left = j.at("left").get<bool>();
       if (j.contains("sensorOverrides")) {
@@ -91,7 +98,7 @@ struct FingerState {
           value = n.get<int>();
           return true;
         };
-        if (!integer("step", f.step, 0, 11) || !integer("count", f.count, 0, 1024) ||
+        if (!integer("step", f.step, 0, lh::openvr::finger_calibration_protocol::kVerified) || !integer("count", f.count, 0, 1024) ||
             !integer("failedFinger", f.failed, -1, 3) || !integer("neighbours", f.neighbours, 0, 15)) return {};
         j.at("measuring").get_to(f.measuring);
         j.at("preview").get_to(f.preview);
@@ -115,6 +122,18 @@ struct FingerState {
             !bounded(frame.at("curl"), f.curl, 0, 1) || !bounded(frame.at("splay"), f.splay, -1, 1)) return {};
         for (size_t i = 0; i < f.joints.size(); ++i)
           if (!bounded(joints[i], f.joints[i], -.5, .5)) return {};
+        // Optional diagnostics must never suppress an otherwise valid hand preview.
+        if (auto it = frame.find("sensors"); it != frame.end() && it->is_object()) {
+          Sensors sensors;
+          if (it->contains("proximity") && bounded(it->at("proximity"), sensors.proximity, 0, 1) &&
+              it->contains("pressure") && bounded(it->at("pressure"), sensors.pressure, 0, 1) &&
+              it->contains("touch") && it->at("touch").is_number_unsigned() && it->at("touch") <= 63u &&
+              it->contains("effectiveTouch") && it->at("effectiveTouch").is_number_unsigned() && it->at("effectiveTouch") <= 63u) {
+            sensors.touch = it->at("touch").get<unsigned>();
+            sensors.effectiveTouch = it->at("effectiveTouch").get<unsigned>();
+            f.sensors = sensors;
+          }
+        }
       }
       if (f.preview && (f.previewPending || !f.sequence || f.mode != "calibrated")) return {};
       return f;
@@ -157,7 +176,7 @@ struct FingerGuide {
     if (rejectedSave && stateTime > *rejectedSave) rejectedSave.reset();
     if (state.step != step) {
       step = state.step;
-      cue = step < 11 ? now + (step == 0 ? 5 : 2) : 0;
+      cue = step < lh::openvr::finger_calibration_protocol::kVerified ? now + (step == 0 ? 5 : 2) : 0;
     }
     if (state.preview || state.previewPending) previewRequested = false;
   }

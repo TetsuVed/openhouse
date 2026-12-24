@@ -607,10 +607,6 @@ msgstr "すべてのデバイスで再ペアリングが必要になります"
 msgid "%d of %d paired"
 msgstr "%d / %d ペアリング済み"
 
-#: apps/doorman-dongle-manager/ui.cpp:1161
-msgid "On"
-msgstr "オン"
-
 #: apps/doorman-dongle-manager/ui.cpp:1197
 msgid "Spare"
 msgstr "予備"

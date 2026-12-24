@@ -2657,7 +2657,7 @@ void Ui::EstimationSetup() {
 
 void Ui::FingerCommand(const char* action, int step) {
   const uint64_t id = client_.SendCommand(json{{"cmd", "fingerCalibration"}, {"serial", fingerSerial_},
-      {"action", action}, {"workflow", 2}, {"generation", fingerGeneration_}, {"epoch", fingerEpoch_}, {"step", step}}.dump());
+      {"action", action}, {"workflow", lh::openvr::finger_calibration_protocol::kWorkflow}, {"generation", fingerGeneration_}, {"epoch", fingerEpoch_}, {"step", step}}.dump());
   if (std::string_view(action) == "capture") fingerGuide_.cue = 0;
   if (std::string_view(action) == "preview") fingerGuide_.previewRequested = true;
   if (!id) { fingerSerial_.clear(); Toast(TR("Not connected"), true); return; }
@@ -2783,7 +2783,7 @@ void Ui::FingerTracking() {
           hand.received = now_;
         }
         if (hand.sequence) DrawHand(hand.from, hand.to, std::clamp(float((now_-hand.received)/.05), 0.f, 1.f),
-                 side == 0, old, active == &f && f.step >= 3 && f.step < 11 ? (f.step-3)/2 : -1);
+                 side == 0, old, active == &f && f.step >= 3 && f.step < lh::openvr::finger_calibration_protocol::kVerified ? lh::openvr::finger_calibration_protocol::Finger(f.step) : -1);
       } else ImGui::TextDisabled("%s", TR("Skeleton unavailable"));
       if (old) ImGui::TextColored(kWarn, "%s", TR("Stale preview"));
       if (f.preview && active != &f) ImGui::TextWrapped("%s", TR("A temporary calibration is active in games."));
@@ -2812,6 +2812,35 @@ void Ui::FingerTracking() {
           }
           if (!old && fingerReset_.Matches(hand.serial, f, connection) && hand.serial == d.serial) resetValid = true;
           ImGui::EndDisabled();
+        }
+        // Read-only comparison uses the same captured free-hand frame as the preview.
+        if (f.sensors && ImGui::TreeNode(TR("Sensor diagnostics"))) {
+          if (old) ImGui::TextDisabled("%s", TR("Stale preview"));
+          else {
+            const char* names[] = {TR("Index"), TR("Middle"), TR("Ring"), TR("Little")};
+            ImGui::TextWrapped("%s", TR("Raw proximity / corrected curl"));
+            if (ImGui::BeginTable("sensorComparison", 3)) {
+              for (int i = 0; i < 4; ++i) {
+                ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
+                ImGui::TableNextColumn(); ImGui::ProgressBar(f.sensors->proximity[i], {-1, 0});
+                ImGui::TableNextColumn(); ImGui::ProgressBar(f.curl[i], {-1, 0});
+              }
+              ImGui::EndTable();
+            }
+            const char* pressureNames[] = {TR("Trigger"), TR("Grip"), TR("Trackpad")};
+            for (int i = 0; i < 3; ++i) {
+              ImGui::Text("%s: %.0f%%", pressureNames[i], f.sensors->pressure[i] * 100.f);
+            }
+            const char* touchNames[] = {TR("Trigger"), TR("Thumbstick"), TR("Trackpad"), "A", "B", TR("System")};
+            ImGui::TextWrapped("%s", TR("Raw touch / effective touch"));
+            for (int i = 0; i < 6; ++i) {
+              const unsigned bit = 1u << i;
+              ImGui::Text("%s: %s / %s", touchNames[i],
+                  (f.sensors->touch & bit) ? TR("On") : TR("Off"),
+                  (f.sensors->effectiveTouch & bit) ? TR("On") : TR("Off"));
+            }
+          }
+          ImGui::TreePop();
         }
         // The driver publishes this field only when it supports sensor overrides.
         if (f.sensorOverrides && ImGui::TreeNode(TR("Advanced sensor overrides"))) {
@@ -2889,9 +2918,10 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   if (f.step == 0) ImGui::TextWrapped("%s", TR("1. Fit the strap, drum your fingers, then rest naturally."));
   else if (f.step == 1) ImGui::TextWrapped("%s", TR("2. Close gently without pulling the trigger or squeezing."));
   else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Relax your hand open. Lift all fingers off the grip and trigger."));
-  else if (f.step < 11) {
+  else if (f.step < lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::TextWrapped("%s", TR("Relax your hand open. Let neighboring fingers move naturally."));
-    ImGui::TextColored(kAccent, f.step % 2 ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[(f.step-3)/2]);
+    ImGui::TextDisabled("%d / %d", f.step - 2, lh::openvr::finger_calibration_protocol::kVerified - 3);
+    ImGui::TextColored(kAccent, lh::openvr::finger_calibration_protocol::Curl(f.step) ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[lh::openvr::finger_calibration_protocol::Finger(f.step)]);
   }
   else ImGui::TextWrapped("%s", f.preview ? TR("5. Preview active in games. Test your hand before saving.") :
                                            TR("5. Preview this calibration in games before saving."));
@@ -2922,13 +2952,13 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   } else if (f.measuring) {
     ImGui::Text(TR("Hold still (%d readings)"), f.count);
     ImGui::ProgressBar(float(f.elapsed / 4), {-1,0});
-  } else if (f.step < 11) {
+  } else if (f.step < lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::Text(TR("Hold in %d s"), std::max(0, int(std::ceil(cue - now_))));
     if (fingerGuide_.CaptureDue(now_, fingerPending_ != 0)) FingerCommand("capture", f.step);
   }
   // Keep the controls under the pointer when the measurement bar appears or disappears.
-  if (f.step < 11 && !f.measuring) ImGui::Dummy({0, ImGui::GetFrameHeight()});
-  if (f.step == 11 && f.neighbours) {
+  if (f.step < lh::openvr::finger_calibration_protocol::kVerified && !f.measuring) ImGui::Dummy({0, ImGui::GetFrameHeight()});
+  if (f.step == lh::openvr::finger_calibration_protocol::kVerified && f.neighbours) {
     std::string list;
     for (int i = 0; i < 4; ++i) if (f.neighbours & (1<<i)) list += std::string(" ") + names[i];
     ImGui::TextWrapped(TR("Also moved:%s. Continue if this feels natural."), list.c_str());
@@ -2940,7 +2970,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   if (!f.error.empty() && !cue) {
     ImGui::SameLine();
     if (BigButton(TR("Retry"))) cue = now_ + 2;
-  } else if (f.step == 11) {
+  } else if (f.step == lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::SameLine();
     const bool waiting = fingerGuide_.previewRequested || f.previewPending;
     ImGui::BeginDisabled(waiting);

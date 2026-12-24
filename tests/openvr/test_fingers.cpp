@@ -157,7 +157,7 @@ TEST(Fingers, OverlayCapabilitiesAndMalformedOverridesWithoutPoseAssets) {
   ASSERT_TRUE(state);
   EXPECT_FALSE(state->naturalWorkflow);
   EXPECT_TRUE(state->saved);
-  status["workflow"] = 2;
+  status["workflow"] = finger_calibration_protocol::kWorkflow;
   status["sensorOverrides"] = FingerOverridesJson({true,true,true,true,.2f});
   state = FingerState::Parse(status);
   ASSERT_TRUE(state);
@@ -406,21 +406,29 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
   EXPECT_EQ(c.neighbours, 2u);
   hold({.6, .2, .3, .4});
   EXPECT_STREQ(c.error, "return");
+  hold({.1, .5, .3, .4}); // first return need not relax next finger yet
+  EXPECT_EQ(c.step, 5);
+  hold({.8, .5, .3, .4});
   hold({.1, .5, .3, .4});
-  EXPECT_STREQ(c.error, "open"); // next finger not relaxed
+  EXPECT_STREQ(c.error, "open"); // next finger not relaxed at final return
   hold({.1, .25, .3, .4});
   hold({.1, .35, .3, .4}); // insufficient rise from previous return
   EXPECT_STREQ(c.error, "curl");
-  hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
-  hold(profile.open);
-  EXPECT_EQ(c.step, 7);
-  hold({.1, .7, .8, .9}); // ring curl: both neighbors fully curl too
-  EXPECT_EQ(c.step, 8);
-  hold(profile.open);
-  EXPECT_EQ(c.step, 9);
-  hold({.1, .2, .7, .9});
-  hold(profile.open);
+  for (int cycle = 0; cycle < 2; ++cycle) {
+    hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
+    hold(profile.open);
+  }
   EXPECT_EQ(c.step, 11);
+  for (int cycle = 0; cycle < 2; ++cycle) {
+    hold({.1, .7, .8, .9}); // ring curl: both neighbors fully curl too
+    hold(profile.open);
+  }
+  EXPECT_EQ(c.step, 15);
+  for (int cycle = 0; cycle < 2; ++cycle) {
+    hold({.1, .2, .7, .9});
+    hold(profile.open);
+  }
+  EXPECT_EQ(c.step, FingerCalibration::kVerified);
   c.Begin(r.time);
   r.time += .4;
   r.sequence = 0;
@@ -445,7 +453,7 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
 TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
   FingerCalibration c{};
   c.candidate = profile;
-  c.step = 7; // ring curl from open
+  c.step = 11; // ring curl from open
   lh::runtime::FingerReport r{};
   auto capture = [&](bool unstableRing) {
     c.Begin(r.time);
@@ -457,11 +465,11 @@ TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
     }
   };
   capture(true);
-  EXPECT_EQ(c.step, 7);
+  EXPECT_EQ(c.step, 11);
   EXPECT_STREQ(c.error,"unstable");
   EXPECT_EQ(c.failedFinger, 2);
   capture(false);
-  EXPECT_EQ(c.step, 8);
+  EXPECT_EQ(c.step, 12);
   EXPECT_NE(c.neighbours, 0u);
 }
 
@@ -556,7 +564,7 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   auto command = [&](const nlohmann::json& request) {
     return setup.Command(request, 1, 0, 0, true, source, {}, profiles, frame, connection, true);
   };
-  nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}, {"workflow", 2}};
+  nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}, {"workflow", finger_calibration_protocol::kWorkflow}};
   ++source.epoch;
   for (auto action : {"start", "reset"}) {
     request["action"] = action;
@@ -581,7 +589,7 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   EXPECT_FALSE(command(request));
   request["workflow"] = 1;
   EXPECT_FALSE(command(request));
-  request["workflow"] = 2;
+  request["workflow"] = finger_calibration_protocol::kWorkflow;
   ASSERT_TRUE(command(request));
   request["action"] = "cancel";
   request["serial"] = nullptr;
@@ -591,6 +599,30 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   EXPECT_FALSE(command(request));
   EXPECT_EQ(setup.client, 1u);
   EXPECT_EQ(setup.serial, "A");
+}
+
+TEST(Fingers, OptionalSensorDiagnosticsPreserveLivePreview) {
+  using State = openhouse::viewer::FingerState;
+  FingerSetup setup;
+  auto status = setup.Status("A", 0, false, false);
+  status["frame"] = {{"sequence",1u},{"age",0.0},{"mode","experimental"},
+      {"joints",State::Joints{}},{"curl",std::array<float,4>{.1,.2,.3,.4}},
+      {"splay",std::array<float,4>{}}};
+  auto parse = [&] { return State::Parse(nlohmann::json::parse(status.dump())); };
+  ASSERT_TRUE(parse());
+  EXPECT_FALSE(parse()->sensors);
+  status["frame"]["sensors"] = {{"proximity",std::array<float,4>{.2,.3,.4,.5}},
+      {"pressure",std::array<float,3>{.1,.2,.3}},{"touch",63u},{"effectiveTouch",56u}};
+  auto state = parse();
+  ASSERT_TRUE(state && state->sensors);
+  EXPECT_EQ(state->sensors->touch, 63u);
+  EXPECT_EQ(state->sensors->effectiveTouch, 56u);
+  EXPECT_FLOAT_EQ(state->sensors->proximity[0], .2f);
+  status["frame"]["sensors"]["touch"] = -1;
+  state = parse();
+  ASSERT_TRUE(state);
+  EXPECT_FALSE(state->sensors);
+  EXPECT_EQ(state->sequence, 1u);
 }
 
 TEST(Fingers, MatchedOverlayWireStartAndExplicitRejections) {
@@ -604,7 +636,7 @@ TEST(Fingers, MatchedOverlayWireStartAndExplicitRejections) {
   ASSERT_TRUE(ui);
   ASSERT_TRUE(ui->naturalWorkflow);
   nlohmann::json wire{{"cmd","fingerCalibration"},{"type","command"},{"id",1},
-      {"action","start"},{"serial","A"},{"workflow",2},{"generation",ui->generation},{"epoch",ui->epoch},{"step",-1}};
+      {"action","start"},{"serial","A"},{"workflow",finger_calibration_protocol::kWorkflow},{"generation",ui->generation},{"epoch",ui->epoch},{"step",-1}};
   auto send = [&](bool enabled, double now) {
     error.clear();
     return setup.Command(nlohmann::json::parse(wire.dump()), 1, now, now, enabled,
@@ -614,6 +646,9 @@ TEST(Fingers, MatchedOverlayWireStartAndExplicitRejections) {
   EXPECT_FALSE(send(true, 1));
   EXPECT_EQ(error, "Driver and overlay calibration workflows do not match.");
   wire["workflow"] = 2;
+  EXPECT_FALSE(send(true, 1));
+  EXPECT_EQ(error, "Driver and overlay calibration workflows do not match.");
+  wire["workflow"] = finger_calibration_protocol::kWorkflow;
   EXPECT_FALSE(send(false, 1));
   EXPECT_EQ(error, "Experimental finger tracking is disabled.");
   EXPECT_FALSE(send(true, 1.26));
@@ -630,11 +665,11 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
     FingerSetup setup;
     FingerFrame frame{1, 0};
     auto command = [&](const char* action, double now) {
-      return setup.Command({{"serial","A"},{"action",action},{"workflow",2},{"epoch",source.epoch},{"generation",setup.generation},
+      return setup.Command({{"serial","A"},{"action",action},{"workflow",finger_calibration_protocol::kWorkflow},{"epoch",source.epoch},{"generation",setup.generation},
                             {"step",unsigned(setup.hold.step)}}, 1, now, now, true, source, {}, {}, frame, source.Fingers("A"), true);
     };
     ASSERT_TRUE(command("start", 0));
-    setup.hold.step = 11;
+    setup.hold.step = FingerCalibration::kVerified;
     ASSERT_TRUE(command("preview", 0));
     double last = 0;
     if (initialSuccess) {
@@ -702,11 +737,11 @@ TEST(Fingers, LeaseAndTransitions) {
   FingerProfiles profiles;
   FingerFrame frame{1, 1};
   auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
-    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", finger_calibration_protocol::kWorkflow}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", generation ? generation : setup.generation},
                           {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
-  for (int step = 0; step <= 11; ++step) {
+  for (int step = 0; step <= FingerCalibration::kVerified; ++step) {
     ASSERT_TRUE(command("start"));
     EXPECT_FALSE(command("start", 2));
     EXPECT_FALSE(command("capture", 2));
@@ -728,7 +763,7 @@ TEST(Fingers, LeaseAndTransitions) {
                             1, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true));
   EXPECT_EQ(setup.hold.step, 0);
   EXPECT_FALSE(command("capture", 1, old));
-  setup.hold.step = 11;
+  setup.hold.step = FingerCalibration::kVerified;
   ASSERT_TRUE(command("preview"));
   frame.Submit(2, true, true);
   setup.Poll(source, 2, 4, profiles, frame);
@@ -747,7 +782,7 @@ TEST(Fingers, OnlyAcceptedRestartsRenewTheLease) {
   FingerSetup setup;
   FingerFrame frame{1, 10};
   auto command = [&](const char* action, double clock, uint64_t client = 1, unsigned step = 0) {
-    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", finger_calibration_protocol::kWorkflow}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", step}},
                          client, 10 + clock, clock, true, source, {}, {}, frame, source.Fingers("A"), true);
   };
@@ -777,7 +812,7 @@ TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
   FingerFrame frame;
   frame.SetProfile(profiles.at("A"));
   auto command = [&](const char* action, uint64_t client = 1) {
-    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", finger_calibration_protocol::kWorkflow}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", unsigned(setup.hold.step)}},
                          client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
@@ -796,7 +831,7 @@ TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
   frame.wantJoints = true;
   const auto saved = submit(3.f / 7);
   ASSERT_TRUE(command("start"));
-  setup.hold.step = 11;
+  setup.hold.step = FingerCalibration::kVerified;
   setup.hold.candidate = profile;
   setup.hold.candidate.open[0] = .4;
   // Preview arrives between telemetry ticks, after the last request was consumed.
@@ -825,17 +860,17 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   FingerFrame frame{1, 0};
   bool active = true;
   auto command = [&](const char* action, uint64_t epoch = 0) {
-    return setup.Command({{"action",action},{"workflow",2},{"generation",setup.generation},{"serial","B"},{"epoch",epoch ? epoch : source.epoch},
+    return setup.Command({{"action",action},{"workflow",finger_calibration_protocol::kWorkflow},{"generation",setup.generation},{"serial","B"},{"epoch",epoch ? epoch : source.epoch},
                           {"step",unsigned(setup.hold.step)}},
                          1, r.time, r.time, true, source, path, profiles, frame, source.Fingers("B"), active);
   };
   ASSERT_TRUE(command("start"));
-  for (int step = 0; step < 11; ++step) {
+  for (int step = 0; step < FingerCalibration::kVerified; ++step) {
     ASSERT_EQ(setup.hold.step, step);
     ASSERT_TRUE(command("keepAlive"));
     ASSERT_TRUE(command("capture"));
     r.proximity = step == 0 ? profile.rest : step == 1 ? profile.closed : profile.open;
-    if (step >= 3 && step % 2) r.proximity[(step-3)/2] = profile.closed[(step-3)/2];
+    if (step >= 3 && step % 2) r.proximity[finger_calibration_protocol::Finger(step)] = profile.closed[finger_calibration_protocol::Finger(step)];
     for (int i = 0; i < 6; ++i) {
       r.time += .2;
       ++r.sequence;
@@ -877,7 +912,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   // Replacing a calibrated profile also needs an actual frame with the new mapping.
   frame.Submit(r.time, true, true);
   ASSERT_TRUE(command("start"));
-  setup.hold.step = 11;
+  setup.hold.step = FingerCalibration::kVerified;
   setup.hold.candidate = profile;
   setup.hold.candidate.open[0] = 0;
   ASSERT_TRUE(command("preview"));
@@ -929,7 +964,7 @@ TEST(Fingers, OverlayStateAndCommandRecovery) {
   setup.serial = "A";
   setup.client = 1;
   auto json = setup.Status("A", 0, true, false);
-  for (auto [field, high] : {std::pair{"step", 11}, {"count", 1024}, {"failedFinger", 3}, {"neighbours", 15}}) {
+  for (auto [field, high] : {std::pair{"step", FingerCalibration::kVerified}, {"count", 1024}, {"failedFinger", 3}, {"neighbours", 15}}) {
     auto bad = json;
     bad[field] = high;
     EXPECT_TRUE(FingerState::Parse(bad));
@@ -1004,7 +1039,7 @@ TEST(Fingers, IgnoreRepliesAfterTimeoutOrCompletion) {
 TEST(Fingers, FailedSaveKeepsErrorUntilDraftConfirmedActive) {
   using namespace openhouse::viewer;
   FingerState preview, ended;
-  preview.step = 11;
+  preview.step = FingerCalibration::kVerified;
   preview.preview = true;
   ended.generation = preview.generation + 1;
   for (bool statusFirst : {true, false}) {
@@ -1087,7 +1122,7 @@ TEST(Fingers, ActivePreviewBelongsOnlyToTheMatchingDraft) {
   FingerSetup setup;
   setup.serial = "A";
   setup.client = 1;
-  setup.hold.step = 11;
+  setup.hold.step = FingerCalibration::kVerified;
   setup.hold.preview = true;
   for (bool saved : {false, true}) {
     auto preview = setup.Status("A", 0, saved, false, {1, 0});

@@ -189,6 +189,12 @@ msgstr "이름"
 msgid "Reading..."
 msgstr "읽는 중..."
 
+#: apps/doorman-dongle-manager/ui.cpp:1161
+#: apps/openhouse-overlay/ui.cpp:2839
+#: apps/openhouse-overlay/ui.cpp:2840
+msgid "On"
+msgstr "켜짐"
+
 #: apps/doorman-dongle-manager/ui.cpp:1166
 #: apps/openhouse-installer/ui.cpp:4112
 #: apps/openhouse-overlay/ui.cpp:699
@@ -457,7 +463,7 @@ msgstr "베이스 스테이션 관리"
 msgid "Repeaters"
 msgstr "리피터"
 
-#: apps/openhouse-overlay/ui.cpp:2942
+#: apps/openhouse-overlay/ui.cpp:2972
 #: apps/openhouse-updater/ui.cpp:1075
 msgid "Retry"
 msgstr "다시 시도"
