@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "lh/input_sink.hpp"
+#include "lh/session.hpp"
 #include "radio_mode.hpp"
 #include "raw_capture.hpp"
 #include "report_parser.hpp"
@@ -258,6 +259,8 @@ class UsbTransport {
   // Whether its radio is in Bluetooth mode; nullopt if there is none or it didn't answer.
   std::optional<bool> BluetoothRadioOn();
 
+  std::optional<TouchMapSample> TouchMap(const std::string& serial, uint64_t owner, bool on);
+
   // The radio serial of the device connected to an open receiver (dongle), 0 if none, or
   // nullopt if it didn't answer. A short query, for the watchdog (watchdog.cpp).
   static std::optional<uint32_t> ConnectedSerial(hid_device_* receiver);
@@ -440,6 +443,20 @@ class UsbTransport {
   std::map<std::string, Receiver> receivers_;
   void SetReceiver(const Open& o, const std::string& connected);
   void DropReceiver(const std::string& serial);
+  // No worker, allocated sample, or console traffic until a viewer leases it.
+  struct TouchMapRun {
+    std::string serial;
+    uint64_t owner = 0;
+    double until = 0, lastFrame = 0;
+    bool cancelled = false;
+    TouchMapSample sample;
+  };
+  std::mutex touchMutex_;
+  std::condition_variable touchCv_;
+  std::shared_ptr<TouchMapRun> touchRun_;
+  bool touchShuttingDown_ = false;
+  void RunTouchMap(std::shared_ptr<TouchMapRun> run);
+
 };
 
 }  // namespace lh::usb

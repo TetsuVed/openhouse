@@ -26,6 +26,7 @@ namespace openhouse::overlay {
 class Ui {
  public:
   explicit Ui(int port);
+  ~Ui();
   // k: the pixel font at 13 * k px (sharp at whole multiples), sizes to match.
   static void SetUpImGui(float k);
   void SetLogo(uint64_t texture) { logo_ = texture; }  // an ImTextureID (GL texture)
@@ -113,6 +114,15 @@ class Ui {
     viewer::FingerState::Joints from{}, to{};
   } hands_[2];
   bool fingerPage_ = false;
+  bool touchMapEnabled_ = false;
+  int touchMapSide_ = 0;
+  std::string touchMapSerial_;
+  std::shared_ptr<lh::TouchMapSample> touchMap_;
+  uint64_t touchMapPending_ = 0;
+  double touchMapNext_ = 0, touchMapReceived_ = 0;
+  void StopTouchMap();
+  void PollTouchMap(bool hidden);
+  void DrawTouchMap();
   std::string fingerSerial_, fingerAction_;
   uint64_t fingerGeneration_ = 0, fingerEpoch_ = 0, fingerPending_ = 0;
   viewer::FingerGuide fingerGuide_;

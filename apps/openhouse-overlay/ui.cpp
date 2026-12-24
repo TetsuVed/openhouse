@@ -24,6 +24,7 @@
 #include "common/ui_fonts.hpp"
 #include "common/ui_scale.hpp"
 #include "common/ui_theme.hpp"
+#include "common/touch_map.hpp"
 #include "lh/bug_report.hpp"
 #include "lh/version.hpp"
 #include "platform/platform.hpp"
@@ -212,6 +213,7 @@ Ui::Ui(int port) : client_(port) {
   if (j.is_object()) {
     detail_ = j.value("advanced", false) ? viewer::Detail::Advanced : viewer::Detail::Basic;
     logs_.Filter().debug = j.value("debugLog", false);
+    touchMapEnabled_ = j.value("showLiveTouchMap", false);
   }
   update_.Start();
   // OPENHOUSE_OVERLAY_PAGE (testing, with OPENHOUSE_OVERLAY_SNAPSHOT): the page shown first.
@@ -230,7 +232,7 @@ Ui::Ui(int port) : client_(port) {
 }
 
 void Ui::SaveSettings() const {
-  const json j = {{"advanced", detail_ == viewer::Detail::Advanced}, {"debugLog", const_cast<Ui*>(this)->logs_.Filter().debug}};
+  const json j = {{"advanced", detail_ == viewer::Detail::Advanced}, {"debugLog", const_cast<Ui*>(this)->logs_.Filter().debug}, {"showLiveTouchMap", touchMapEnabled_}};
   std::error_code ec;
   std::filesystem::create_directories(SettingsPath().parent_path(), ec);
   std::ofstream(SettingsPath()) << j.dump(2) << "\n";
@@ -290,6 +292,14 @@ void Ui::Poll(double now, bool hidden) {
     else Toast(TR("No reply. Check the saved status."), true);
   }
   for (const auto& r : replies) {
+    if (touchMapPending_ && r.id == touchMapPending_) {
+      touchMapPending_ = 0;
+      if (touchMapEnabled_ && !hidden && fingerPage_ && r.ok && r.touchMap) {
+        touchMap_ = r.touchMap;
+        touchMapReceived_ = now;
+      } else touchMap_.reset();
+      continue;
+    }
     const auto it = pending_.find(r.id);
     if (!viewer::IsPendingReply(r.id, fingerPending_, it != pending_.end())) continue;
     if (r.id == fingerPending_) {
@@ -317,6 +327,7 @@ void Ui::Poll(double now, bool hidden) {
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
     pending_.erase(it);
   }
+  PollTouchMap(hidden);
   if (fingerGuide_.CancelOnExit(hidden || !fingerPage_, !fingerSerial_.empty(), fingerPending_ != 0))
     FingerCommand("cancel");
   if (inVR_) {
@@ -2701,7 +2712,7 @@ static void DrawHand(const viewer::FingerState::Joints& from, const viewer::Fing
 }
 
 void Ui::FingerTracking() {
-  if (BigButton(TR("Back"))) { fingerPage_ = false; return ConfirmFingerReset(); }
+  if (BigButton(TR("Back"))) { fingerPage_ = false; StopTouchMap(); return ConfirmFingerReset(); }
   ImGui::SameLine();
   ImGui::TextUnformatted(TR("Finger Tracking"));
   const auto& state = client_.Current();
@@ -2846,12 +2857,177 @@ void Ui::FingerTracking() {
     }
     ImGui::EndTable();
   }
+  DrawTouchMap();
   ConfirmFingerReset(resetValid, openReset);
   if (ended) {
     fingerSerial_.clear();
     return FingerInterrupted();
   }
   FingerSteps(active, enabled, stale);
+}
+
+Ui::~Ui() { StopTouchMap(); }
+
+void Ui::StopTouchMap() {
+  if (!touchMapSerial_.empty())
+    client_.SendCommand(json{{"cmd","touchMap"},{"on",false}}.dump());
+  std::string{}.swap(touchMapSerial_);
+  touchMapPending_ = 0;
+  touchMapNext_ = touchMapReceived_ = 0;
+  touchMap_.reset();
+}
+
+void Ui::PollTouchMap(bool hidden) {
+  if (!touchMapEnabled_ || hidden || !fingerPage_ || page_ != Page::Settings ||
+      !fingerSerial_.empty() || !client_.Connected() || !client_.HaveState()) {
+    if (!touchMapSerial_.empty()) StopTouchMap();
+    return;
+  }
+  const auto& serial = hands_[touchMapSide_].serial;
+  if (serial.empty()) { if (!touchMapSerial_.empty()) StopTouchMap(); return; }
+  const auto& devices = client_.Current().devices;
+  if (std::none_of(devices.begin(), devices.end(), [&](const Device& d) {
+        return d.serial == serial && d.connected && d.fingers && d.fingers->attached && !d.fingers->busy;
+      })) { if (!touchMapSerial_.empty()) StopTouchMap(); return; }
+  if (touchMapSerial_ != serial) { StopTouchMap(); touchMapSerial_ = serial; }
+  if (now_ >= touchMapNext_) {
+    touchMapPending_ = client_.SendCommand(json{{"cmd","touchMap"},{"on",true},{"serial",serial}}.dump());
+    touchMapNext_ = now_ + .25;
+  }
+  if (now_ - touchMapReceived_ > 1.) touchMap_.reset();
+}
+
+// Godzilla's heatmap color ramp and cell layout, adapted from PR #297.
+namespace {
+ImU32 HeatColor(float t, bool fault = false) {
+  if (fault) return IM_COL32(215, 48, 60, 235);
+  t = std::clamp(std::isfinite(t) ? t : 0.f, 0.f, 1.f);
+  float r = 0, g = 0, b = 0;
+  if (t < 0.25f) {
+    const float u = t / 0.25f;
+    r = 0.13f + 0.04f * u;
+    g = 0.15f + 0.30f * u;
+    b = 0.20f + 0.48f * u;
+  } else if (t < 0.55f) {
+    const float u = (t - 0.25f) / 0.30f;
+    r = 0.17f + 0.15f * u;
+    g = 0.45f + 0.36f * u;
+    b = 0.68f - 0.26f * u;
+  } else if (t < 0.85f) {
+    const float u = (t - 0.55f) / 0.30f;
+    r = 0.32f + 0.63f * u;
+    g = 0.81f - 0.10f * u;
+    b = 0.42f - 0.26f * u;
+  } else {
+    const float u = (t - 0.85f) / 0.15f;
+    r = 0.95f + 0.05f * u;
+    g = 0.71f - 0.42f * u;
+    b = 0.16f + 0.04f * u;
+  }
+  return IM_COL32(int(r * 255), int(g * 255), int(b * 255), 240);
+}
+}
+
+void Ui::DrawTouchMap() {
+  ImGui::SeparatorText(TR("Where am I touching?"));
+  if (ImGui::Checkbox(TR("Show live touch map"), &touchMapEnabled_)) {
+    if (!touchMapEnabled_) StopTouchMap();
+    SaveSettings();
+  }
+  if (!touchMapEnabled_) return;
+  ImGui::TextWrapped("%s", TR("Touch the grip or trigger. Brighter squares mean stronger contact."));
+  if (ImGui::RadioButton(TR("Left hand"), touchMapSide_ == 0)) { StopTouchMap(); touchMapSide_ = 0; }
+  ImGui::SameLine();
+  if (ImGui::RadioButton(TR("Right hand"), touchMapSide_ == 1)) { StopTouchMap(); touchMapSide_ = 1; }
+  if (!fingerSerial_.empty()) { ImGui::TextDisabled("%s", TR("Touch map paused during calibration.")); return; }
+  if (!touchMap_ || now_ - touchMapReceived_ > 1.) {
+    ImGui::TextDisabled("%s", TR("Waiting for touch readings..."));
+    return;
+  }
+  const auto& fd = *touchMap_;
+  const bool rightHand = touchMapSide_ == 1;
+  const std::string mode = "norm";
+  const float fs = ImGui::GetFontSize();
+  ImGui::TextColored(kGood, TR("Live touch map  |  %llu samples"), static_cast<unsigned long long>(fd.frames));
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  const float labelCol = fs * 4.4f;
+  const float gridW = std::max(fs * 12.f, ImGui::GetContentRegionAvail().x - labelCol - fs * 0.5f);
+  const float gap = 3.0f * lh::ui::Scale();
+
+  // Trigger / Index 6-pad strip (channels 32..37)
+  {
+    const float cellW = (gridW - gap * 5.0f) / 6.0f;
+    const float cellH = fs * 1.55f;
+    const ImVec2 row0 = ImGui::GetCursorScreenPos();
+    dl->AddText(ImVec2(row0.x, row0.y + (cellH - fs) * 0.5f), ImGui::GetColorU32(ImGuiCol_TextDisabled), TR("Trigger"));
+    for (int k = 0; k < 6; ++k) {
+      const int ch = 32 + k;
+      const float t = float(fd.pads[size_t(ch)]) / 255.f;
+      const ImVec2 a(row0.x + labelCol + float(k) * (cellW + gap), row0.y);
+      const ImVec2 b(a.x + cellW, a.y + cellH);
+      dl->AddRectFilled(a, b, HeatColor(t), 3.0f);
+      dl->AddRect(a, b, IM_COL32(70, 78, 96, 150), 3.0f);
+      char val[16];
+      std::snprintf(val, sizeof val, "%d", fd.pads[size_t(ch)]);
+      const ImVec2 vsz = ImGui::CalcTextSize(val);
+      if (vsz.x < cellW - 2)
+        dl->AddText(ImVec2(a.x + (cellW - vsz.x) * 0.5f, a.y + (cellH - vsz.y) * 0.5f),
+                    t > 0.6f ? IM_COL32(15, 18, 22, 255) : IM_COL32(232, 236, 244, 255), val);
+      ImGui::SetCursorScreenPos(a);
+      ImGui::PushID(ch);
+      ImGui::InvisibleButton("##pad", ImVec2(cellW, cellH));
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(TR("Trigger / Index Pad #%d\nValue (%s): %d"), ch, mode.c_str(), fd.pads[size_t(ch)]);
+      }
+      ImGui::PopID();
+    }
+    ImGui::SetCursorScreenPos(ImVec2(row0.x, row0.y + cellH + gap * 2.0f));
+  }
+
+  // Column header above the 8x4 Grip Matrix
+  {
+    const ImVec2 hPos = ImGui::GetCursorScreenPos();
+    dl->AddText(ImVec2(hPos.x + labelCol, hPos.y), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                rightHand ? TR("Grip wrap (Outer  <--->  Inner)") : TR("Grip wrap (Inner  <--->  Outer)"));
+    ImGui::Dummy(ImVec2(gridW, fs * 1.15f));
+  }
+
+  // 8 rows x 4 cols Grip Matrix (channels 0..31)
+  const char* rowLabels[8] = {TR("Middle"), "", "", TR("Ring"), "", "", TR("Pinky"), ""};
+  const float cellW = (gridW - gap * 3.0f) / 4.0f;
+  const float cellH = fs * 1.50f;
+  for (int r = 0; r < lh::touch_map::CapsensePadLayout::kGripRows; ++r) {
+    const ImVec2 rPos = ImGui::GetCursorScreenPos();
+    if (rowLabels[r][0] != '\0')
+      dl->AddText(ImVec2(rPos.x, rPos.y + (cellH - fs) * 0.5f), ImGui::GetColorU32(ImGuiCol_TextDisabled), rowLabels[r]);
+    for (int c = 0; c < lh::touch_map::CapsensePadLayout::kGripCols; ++c) {
+      const int ch = lh::touch_map::CapsensePadLayout::GripChannel(rightHand, r, c);
+      const float t = float(fd.pads[size_t(ch)]) / 255.f;
+      const ImVec2 a(rPos.x + labelCol + float(c) * (cellW + gap), rPos.y);
+      const ImVec2 b(a.x + cellW, a.y + cellH);
+      dl->AddRectFilled(a, b, HeatColor(t), 3.0f);
+      dl->AddRect(a, b, IM_COL32(70, 78, 96, 150), 3.0f);
+      char val[16];
+      std::snprintf(val, sizeof val, "%d", fd.pads[size_t(ch)]);
+      const ImVec2 vsz = ImGui::CalcTextSize(val);
+      if (vsz.x < cellW - 2)
+        dl->AddText(ImVec2(a.x + (cellW - vsz.x) * 0.5f, a.y + (cellH - vsz.y) * 0.5f),
+                    t > 0.6f ? IM_COL32(15, 18, 22, 255) : IM_COL32(232, 236, 244, 255), val);
+      ImGui::SetCursorScreenPos(a);
+      ImGui::PushID(100 + r * 4 + c);
+      ImGui::InvisibleButton("##gpad", ImVec2(cellW, cellH));
+      if (ImGui::IsItemHovered()) {
+        const char* zone = r <= 2 ? TR("Middle zone") : r <= 5 ? TR("Ring zone") : TR("Pinky zone");
+        ImGui::SetTooltip(TR("Grip Pad #%d (%s, row %d col %d)\nValue (%s): %d"),
+                          ch, zone, r + 1, c + 1, mode.c_str(), fd.pads[size_t(ch)]);
+      }
+      ImGui::PopID();
+    }
+    ImGui::SetCursorScreenPos(ImVec2(rPos.x, rPos.y + cellH + gap));
+  }
+  ImGui::TextDisabled(TR("Other channels   #38 %d   #39 %d   #40 %d   #41 %d"),
+                      fd.pads[38], fd.pads[39], fd.pads[40], fd.pads[41]);
+  ImGui::TextDisabled(TR("Finger zones are approximate. Hover for channel numbers."));
 }
 
 void Ui::ConfirmFingerReset(bool valid, bool open) {

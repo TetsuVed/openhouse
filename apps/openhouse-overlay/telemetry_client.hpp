@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
+#include "lh/session.hpp"
 #include <optional>
 #include <string>
 #include <vector>
@@ -111,7 +113,7 @@ struct State {
 };
 
 // The answer to a command (SendCommand).
-struct Reply { uint64_t id = 0; bool ok = false; std::string error; };
+struct Reply { uint64_t id = 0; bool ok = false; std::string error; std::shared_ptr<lh::TouchMapSample> touchMap; };
 
 class TelemetryClient {
  public:

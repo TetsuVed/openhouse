@@ -3,6 +3,7 @@
 #include "usb_transport.hpp"
 #include "common/thread_priority.hpp"
 #include "hid_list.hpp"
+#include "common/touch_map.hpp"
 
 #include <mutex>
 #include "device_config.hpp"
@@ -50,6 +51,7 @@ constexpr double kSilentReopen = 5.0;  // s: a silent receiver with a device is 
 constexpr double kDeviceCheck = 3.0, kDeviceRecheck = 0.25;  // s
 
 constexpr uint16_t kValveVid = 0x28de;
+std::mutex g_hidOpenMutex;
 
 double HostNow() {
   using namespace std::chrono;
@@ -210,8 +212,7 @@ std::optional<uint32_t> UsbTransport::ConnectedSerial(hid_device_* receiver) {
 int UsbTransport::OtherDeviceConnected(const std::string& path, const std::string& serial, const std::string& receiver) {
   hid_device* h = nullptr;
   {
-    static std::mutex openMutex;  // hid_open_path's error string is process-wide
-    std::lock_guard openLock(openMutex);
+    std::lock_guard openLock(g_hidOpenMutex);
     h = hid_open_path(path.c_str());
   }
   if (!h) return -1;
@@ -282,10 +283,9 @@ UsbTransport::OpenResult UsbTransport::OpenEndpoint(const HidEntry& entry, Open*
   const HidEntry* d = &entry;
   // One open at a time: hidapi's hid_open_path resets and sets a process-wide error string,
   // which parallel opens would free twice. The config read after it stays parallel.
-  static std::mutex openMutex;
   hid_device* h = nullptr;
   {
-    std::lock_guard openLock(openMutex);
+    std::lock_guard openLock(g_hidOpenMutex);
     h = hid_open_path(d->path.c_str());
   }
   if (!h) {
@@ -490,6 +490,7 @@ void UsbTransport::SetCapture(const std::string& path) {
 }
 
 bool UsbTransport::Start() {
+  { std::lock_guard lock(touchMutex_); touchShuttingDown_ = false; }
   if (thread_.joinable() || !open_.empty()) return false;
   decoder_.Reset();  // no stale unwrap/protocol state after Stop/Start
   decoder_.Start();
@@ -1065,6 +1066,13 @@ void UsbTransport::ProbeMain() {
 }
 
 void UsbTransport::Stop() {
+  {
+    std::unique_lock lock(touchMutex_);
+    touchShuttingDown_ = true;
+    if (touchRun_) touchRun_->cancelled = true;
+    touchCv_.notify_all();
+    touchCv_.wait(lock, [&]{ return !touchRun_; });
+  }
   stop_ = true;
   if (probe_.joinable()) probe_.join();
   if (thread_.joinable()) thread_.join();
@@ -1469,6 +1477,160 @@ void UsbTransport::Run() {
       it = open_.erase(it);
     }
     if (HostNow() - passStart < 0.0005) platform::SleepFor(std::chrono::milliseconds(1));
+  }
+}
+
+// Normalized-only, leased diagnostic stream adapted from Godzilla (PR #297).
+// No endpoint bookkeeping on the normal reader path; resolve hardware on demand.
+std::optional<TouchMapSample> UsbTransport::TouchMap(const std::string& serial, uint64_t owner, bool on) {
+  std::lock_guard lock(touchMutex_);
+  if (!on) {
+    if (touchRun_ && touchRun_->owner == owner) {
+      touchRun_->cancelled = true;
+      touchRun_->sample = {};
+      touchCv_.notify_all();
+    }
+    return {};
+  }
+  if (stop_ || touchShuttingDown_ || serial.empty()) return {};
+  if (touchRun_) {
+    if (touchRun_->owner != owner) return {};
+    if (touchRun_->serial != serial) {
+      touchRun_->cancelled = true;
+      touchRun_->sample = {};
+      touchCv_.notify_all();
+    }
+    if (touchRun_->cancelled) return {};
+    touchRun_->until = HostNow() + 1.5;
+    if (touchRun_->sample.frames && HostNow() - touchRun_->lastFrame < 1.) return touchRun_->sample;
+    return {};
+  }
+  auto run = std::make_shared<TouchMapRun>();
+  run->serial = serial; run->owner = owner; run->until = HostNow() + 1.5;
+  touchRun_ = run;
+  try {
+    std::thread([this, run]{
+      try { RunTouchMap(run); }
+      catch (...) {
+        std::lock_guard lock(touchMutex_);
+        if (touchRun_ == run) touchRun_.reset();
+        touchCv_.notify_all();
+      }
+    }).detach();
+  } catch (...) {
+    touchRun_.reset();
+    throw;
+  }
+  return {};
+}
+
+void UsbTransport::RunTouchMap(std::shared_ptr<TouchMapRun> run) {
+  auto alive = [&] {
+    std::lock_guard lock(touchMutex_);
+    return !stop_ && !run->cancelled && HostNow() < run->until;
+  };
+  auto pause = [&](int ms) {
+    std::unique_lock lock(touchMutex_);
+    touchCv_.wait_for(lock, std::chrono::milliseconds(ms), [&]{ return stop_ || run->cancelled; });
+  };
+  std::shared_ptr<DoormanDongle> dongle;
+  hid_device* hid = nullptr;
+  bool watchman = false, started = false;
+  const auto& serial = run->serial;
+  // Bind once to the original endpoint, never send a stop command to a new device.
+  auto openPath = [](const std::string& path) { std::lock_guard lock(g_hidOpenMutex); return hid_open_path(path.c_str()); };
+  std::string receiver;
+  for (const auto& r : Receivers())
+    if (r.kind == "watchman" && r.connected == serial) {
+      if (!receiver.empty()) { receiver.clear(); break; } // ambiguous pairing
+      receiver = r.serial;
+    }
+  for (const auto& d : ListHid(kValveVid)) {
+    EndpointKind kind;
+    if (Classify(d.pid, d.iface, kind) && kind == EndpointKind::Imu && Narrow(d.serial.c_str()) == serial) {
+      hid = openPath(d.path); if (hid) break;
+    }
+  }
+  if (!hid) for (const auto& d : DoormanDongles()) {
+    const auto connected = d->Connected();
+    if (std::find(connected.begin(), connected.end(), serial) != connected.end()) { dongle = d; break; }
+  }
+  if (!hid && !dongle && !receiver.empty()) for (const auto& d : ListHid(kValveVid)) {
+    EndpointKind kind;
+    if (Classify(d.pid,d.iface,kind) && kind == EndpointKind::Wireless && Narrow(d.serial.c_str()) == receiver) {
+      hid = openPath(d.path); watchman = hid != nullptr; if (hid) break;
+    }
+  }
+  auto sameReceiver = [&] {
+    if (!watchman) return true;
+    std::lock_guard lock(receiversMutex_);
+    auto it = receivers_.find(receiver);
+    return it != receivers_.end() && it->second.connected == serial;
+  };
+  auto send = [&] {
+    constexpr char cmd[] = "fingers debug_norm\r";
+    std::array<uint8_t,65> rep{};
+    rep[0] = 0x21; rep[2] = sizeof(cmd)-1;
+    std::memcpy(rep.data()+3, cmd, sizeof(cmd)-1);
+    if (dongle) {
+      std::array<uint8_t,64> data{}; std::copy_n(rep.begin(),64,data.begin());
+      const char* status = ""; return dongle->Command(serial,data,&status,3+rep[2]);
+    }
+    if (!hid || !sameReceiver()) return false;
+    for (int i=0;i<(watchman?5:3);++i) {
+      if (hid_send_feature_report(hid,rep.data(),rep.size()) >= 0 ||
+          hid_send_feature_report(hid,rep.data(),64) >= 0) return true;
+      platform::SleepFor(std::chrono::milliseconds(8));
+    }
+    return false;
+  };
+  auto drain = [&](int maxChunks, std::string& out, bool cleanup=false) {
+    if (!sameReceiver()) return false;
+    for(int i=0;i<maxChunks && (cleanup || alive());++i) {
+      uint8_t buf[65]{}; buf[0]=0x21;
+      int n = dongle ? dongle->ReadDeviceFeature(serial,buf,64) :
+                       hid ? hid_get_feature_report(hid,buf,sizeof(buf)) : -1;
+      if(n<3 || !buf[2]) break;
+      out.append(reinterpret_cast<char*>(buf+3),std::min<int>(buf[2],n-3));
+    }
+    return true;
+  };
+  std::string buffer;
+  if ((hid || dongle) && alive()) {
+    drain(20,buffer); buffer.clear();
+    if (alive()) started = send();
+  }
+  while (started && alive() && sameReceiver()) {
+    if (!drain(14,buffer)) break;
+    std::array<int,42> pads{};
+    const int frames = touch_map::ConsumePadBlocks(buffer,&pads);
+    if (frames) {
+      std::lock_guard lock(touchMutex_);
+      if (!run->cancelled && HostNow() < run->until) {
+        run->sample.pads = pads; run->sample.frames += frames; run->lastFrame = HostNow();
+      }
+    }
+    pause(35);
+  }
+  // Toggle off the temporary firmware debug output; verify and retry as in #297.
+  if (started && sameReceiver()) {
+    send();
+    platform::SleepFor(std::chrono::milliseconds(55));
+    buffer.clear(); drain(20,buffer,true);
+    platform::SleepFor(std::chrono::milliseconds(40));
+    buffer.clear(); drain(8,buffer,true);
+    if (touch_map::ConsumePadBlocks(buffer,nullptr)>0) {
+      send(); platform::SleepFor(std::chrono::milliseconds(45));
+      buffer.clear(); drain(20,buffer,true);
+    }
+  }
+  if (hid) hid_close(hid);
+  // Release all sample/buffer state and the worker when no longer viewing.
+  {
+    std::lock_guard lock(touchMutex_);
+    run->sample = {};
+    touchRun_.reset();
+    touchCv_.notify_all();
   }
 }
 

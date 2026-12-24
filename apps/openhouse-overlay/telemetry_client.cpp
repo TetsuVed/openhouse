@@ -190,6 +190,21 @@ void TelemetryClient::Handle(const std::string& line) {
     r.id = j.value("id", 0ull);
     r.ok = j.value("ok", false);
     r.error = j.value("error", "");
+    if (const auto m = j.find("touchMap"); m != j.end() && m->is_object()) {
+      const auto a = m->find("pads"), f = m->find("frames");
+      if (a != m->end() && a->is_array() && a->size() == 42 &&
+          f != m->end() && f->is_number_unsigned() && f->get<uint64_t>() > 0) {
+        lh::TouchMapSample sample;
+        sample.frames = f->get<uint64_t>();
+        bool valid = true;
+        for (size_t i = 0; i < 42; ++i) {
+          const auto& v = (*a)[i];
+          if (!v.is_number_integer() || v.get<double>() < 0 || v.get<double>() > 255) { valid = false; break; }
+          sample.pads[i] = v.get<int>();
+        }
+        if (valid) r.touchMap = std::make_shared<lh::TouchMapSample>(sample);
+      }
+    }
     replies_.push_back(std::move(r));
     if (replies_.size() > 256) replies_.erase(replies_.begin());
   }

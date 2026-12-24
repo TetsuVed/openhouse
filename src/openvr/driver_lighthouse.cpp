@@ -2721,6 +2721,21 @@ class Provider : public IServerTrackedDeviceProvider {
             if (error.empty()) error = "Calibration start rejected.";
             Log(lh::LogLevel::Warn, "Finger calibration: " + error, *id);
           }
+        } else if (j.at("cmd") == "touchMap") {
+          const bool on = j.value("on", false);
+          const std::string serial = j.value("serial", "");
+          const auto device = devices_.find(serial);
+          if (!session_ || replay_) error = "Live touch map unavailable.";
+          else if (!on) { session_->TouchMap("", c.client, false); reply["ok"] = true; }
+          else if (!g_telemetry.Connected(c.client) || setup_.client || device == devices_.end() ||
+                   !device->second->Active() || !device->second->FingerAttached()) {
+            session_->TouchMap("", c.client, false);
+            error = "Controller unavailable.";
+          } else {
+            const auto sample = session_->TouchMap(serial, c.client, true);
+            if (sample) reply["touchMap"] = {{"pads", sample->pads}, {"frames", sample->frames}};
+            reply["ok"] = true;
+          }
         } else reply["ok"] = RunCommand(j, &error);
         if (!error.empty()) reply["error"] = error;
       } catch (const std::exception& e) {

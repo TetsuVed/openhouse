@@ -141,3 +141,7 @@ These are in the package's `apps` folder too.
 - **`openhouse-viewer`** shows the running driver's status and log in a window
 - **`lhviz`** is a 3D viewer that runs its own tracking without SteamVR, mostly for development or testing. Needs `glfw` on Linux
 - **`lhcapture`** and **`lhtool`** are command line tools for recordings, see [Development](development.md#tools)
+
+
+### Live touch map (Index controllers)
+Optional **Show live touch map** displays Godzilla's normalized 42-channel electrode layout (#297) underneath the existing hand previews. Select one hand. The setting is off on a fresh install and remembered by the overlay. Only while the Fingers page is open and visible, a temporary lease requests normalized debug output through feature 0x21; it pauses during calibration. Closing, hiding, switching hands or unchecking stops the stream and discards the sample. A disconnected overlay's lease expires after 1.5 seconds, followed by stream shutdown. No raw ADC modes, firmware writes, profile changes or recordings are added. Live acquisition has extra USB/radio and CPU cost only when enabled; the shutdown handshake may take a short time. Actual device support and successful stop on hardware must be verified.
