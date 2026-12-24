@@ -66,9 +66,10 @@ struct CapsensePadLayout {
   static constexpr int kTriggerZones = 6;  // channels 32..37
 
   // Approximate routing. The two halves run in opposite directions and the
-  // right grip is rotated 180 degrees relative to the left.
+  // right grip is rotated 180 degrees relative to the left. Display rows
+  // run from middle to pinky; the controller numbering runs the other way.
   static int GripChannel(bool rightHand, int row, int col) {
-    row = std::clamp(row, 0, kGripRows - 1);
+    row = kGripRows - 1 - std::clamp(row, 0, kGripRows - 1);
     col = std::clamp(col, 0, kGripCols - 1);
     if (rightHand) {
       row = kGripRows - 1 - row;

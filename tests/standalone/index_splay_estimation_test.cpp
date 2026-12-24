@@ -334,7 +334,17 @@ static void TouchMapParserAndLayout() {
       assert(CapsensePadLayout::GripChannel(true,r,c)==CapsensePadLayout::GripChannel(false,7-r,3-c));
     }
   }
-  std::cout << "PASS: Godzilla-compatible 42-pad parser and fragmented frames, original mirrored layout\n";
+  // Physical test feedback: middle and pinky were reversed. Flip the
+  // vertical axis on both hands without changing the wrap direction.
+  constexpr int grip[8][4] = {
+    {5,8,6,7}, {3,10,4,9}, {1,12,2,11}, {15,14,0,13},
+    {18,31,17,16}, {20,29,19,30}, {22,27,21,28}, {24,25,23,26},
+  };
+  for(int r=0;r<8;++r) for(int c=0;c<4;++c) {
+    assert(CapsensePadLayout::GripChannel(false,r,c)==grip[r][c]);
+    assert(CapsensePadLayout::GripChannel(true,r,c)==grip[7-r][3-c]);
+  }
+  std::cout << "PASS: Godzilla-compatible 42-pad parser and corrected mirrored layout\n";
 }
 
 int main() {
