@@ -2920,7 +2920,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Relax your hand open. Lift all fingers off the grip and trigger."));
   else if (f.step < lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::TextWrapped("%s", TR("Relax your hand open. Let neighboring fingers move naturally."));
-    ImGui::TextDisabled("%d / %d", f.step - 2, lh::openvr::finger_calibration_protocol::kVerified - 3);
+    ImGui::TextDisabled("%s %d / %d", TR("Cycle"), 1 + ((f.step - 3) % 4) / 2, 2);
     ImGui::TextColored(kAccent, lh::openvr::finger_calibration_protocol::Curl(f.step) ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[lh::openvr::finger_calibration_protocol::Finger(f.step)]);
   }
   else ImGui::TextWrapped("%s", f.preview ? TR("5. Preview active in games. Test your hand before saving.") :
@@ -2945,13 +2945,13 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
                          f.error == "unstable" ? TR("Hold still.") :
                          f.error == "curl" ? TR("Curl the highlighted finger farther.") :
                          f.error == "wholeHand" ? TR("Relax your hand and try the highlighted finger, not a full fist.") :
-                         f.error == "open" ? TR("Relax the next finger before continuing.") :
+                         f.error == "open" ? TR("Relax the highlighted finger before curling.") :
                          f.error == "return" ? TR("Extend the highlighted finger and relax.") :
                          TR("Too few readings. Move away, approach again and hold.");
     ImGui::TextColored(kWarn, "%s %s", f.failed >= 0 ? names[f.failed] : "", reason);
   } else if (f.measuring) {
-    ImGui::Text(TR("Hold still (%d readings)"), f.count);
-    ImGui::ProgressBar(float(f.elapsed / 4), {-1,0});
+    ImGui::Text(TR("Collecting sensor readings: %d"), f.count);
+    ImGui::ProgressBar(-float(now_), {-1,0}, "");
   } else if (f.step < lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::Text(TR("Hold in %d s"), std::max(0, int(std::ceil(cue - now_))));
     if (fingerGuide_.CaptureDue(now_, fingerPending_ != 0)) FingerCommand("capture", f.step);
@@ -2969,7 +2969,7 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   if (BigButton(TR("Start over"))) FingerCommand("retry", f.step);
   if (!f.error.empty() && !cue) {
     ImGui::SameLine();
-    if (BigButton(TR("Retry"))) cue = now_ + 2;
+    if (BigButton(TR("Retry"))) cue = now_ + (f.step < 3 ? 2 : .01);
   } else if (f.step == lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::SameLine();
     const bool waiting = fingerGuide_.previewRequested || f.previewPending;

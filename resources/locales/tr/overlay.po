@@ -1940,6 +1940,10 @@ msgstr ""
 msgid "Relax your hand open. Let neighboring fingers move naturally."
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:2923
+msgid "Cycle"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:2924
 #, c-format
 msgid "4. Curl and hold: %s"
@@ -1987,7 +1991,7 @@ msgid "Relax your hand and try the highlighted finger, not a full fist."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2948
-msgid "Relax the next finger before continuing."
+msgid "Relax the highlighted finger before curling."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2949
@@ -2000,8 +2004,8 @@ msgstr "Ölçüm yetersiz. Uzaklaşıp tekrar yaklaşın ve sabit tutun."
 
 #: apps/openhouse-overlay/ui.cpp:2953
 #, c-format
-msgid "Hold still (%d readings)"
-msgstr "Sabit tutun (%d ölçüm)"
+msgid "Collecting sensor readings: %d"
+msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2956
 #, c-format
@@ -2036,6 +2040,9 @@ msgstr "Sürükle: döndür   Sağ sürükle: kaydır   Tekerlek: yakınlaştır
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "Zemin tahmini: doğru kapsama için zemini kalibre et"
+
+#~ msgid "Hold still (%d readings)"
+#~ msgstr "Sabit tutun (%d ölçüm)"
 
 #~ msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 #~ msgstr "2. Elinizi açın. Tüm parmaklarınızı saptan ve tetikten kaldırın."

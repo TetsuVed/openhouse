@@ -37,22 +37,35 @@ struct FingerCalibration {
   static constexpr int kVerified = finger_calibration_protocol::kVerified;
   FingerProfile candidate;
   FingerValues widths{}, raw{};
-  std::array<float, 4> initial{};
+  std::array<float, 4> initial{}, baseline{};
   float peak = 0.f;
+  // Verification only: never feed these values back into calibrated endpoints or the solver.
+  std::array<float, 4> excursion{};
+  std::array<FingerValues, 4> coupling{};
+  float firstRise = 0, firstFall = 0;
+  std::array<float, 4> firstExcursion{};
+  const char* pendingError = "sparse";
+  int pendingFinger = -1;
   int step = 0, failedFinger = -1;
   unsigned neighbours = 0;
   const char* error = "";
+  bool baselineObserved = false;
   bool measuring = false, haveRaw = false, preview = false, ignoreTriggerTouch = false;
   size_t count = 0;
   double start = 0, first = 0, last = 0, rawTime = 0;
   uint64_t sequence = 0;
   std::array<FingerValues, 1024> samples;
+  std::array<double, 1024> times{};
 
   void Begin(double now) {
     measuring = true;
     error = "";
     failedFinger = -1;
     count = 0;
+    baseline = initial;
+    baselineObserved = false;
+    pendingError = "sparse";
+    pendingFinger = -1;
     start = now;
   }
 
@@ -63,7 +76,7 @@ struct FingerCalibration {
   }
 
   void Tick(double now) {
-    if (measuring && now - start >= 4) Reject("sparse");
+    if (measuring && now - start >= 4) Reject(pendingError, pendingFinger);
   }
 
   bool Receive(const runtime::FingerReport& r) {
@@ -76,8 +89,10 @@ struct FingerCalibration {
       rawTime = r.time;
       haveRaw = std::all_of(raw.begin(), raw.end(), UnitReading);
     }
-    if (!measuring || r.time - start < .3 - 1e-9) return true;
-    if (r.time - start > 4) Reject("sparse");
+    // Only reference poses use a blind settling period. Verification begins with
+    // the movement cue, so early real reports are not lost on quiet controllers.
+    if (!measuring || r.time < start || (step < 3 && r.time - start < .3 - 1e-9)) return true;
+    if (r.time - start > 4) Reject(pendingError, pendingFinger);
     else if (r.triggerUnknown || !UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
     else if (r.sequence) {
       // Only A1 reports refresh trigger touch and grip force.
@@ -85,16 +100,56 @@ struct FingerCalibration {
       else if (!UnitReading(r.grip) || r.grip > .35) Reject("grip");
       else if (!haveRaw || count == samples.size()) Reject("invalid");
       else {
-        if (!count) first = r.time;
+        if (step >= 3 && step < kVerified && finger_calibration_protocol::Curl(step)) {
+          const int finger = finger_calibration_protocol::Finger(step);
+          const auto pose = candidate.Targets(raw);
+          // Let the next finger relax on its own step, not during its neighbor's return.
+          // An actual open observation also refreshes the baseline before each curl.
+          if (pose[finger] <= .30f && !baselineObserved &&
+              (baseline[finger] > .30f || pose[finger] <= baseline[finger] + .10f)) {
+            baselineObserved = true;
+            baseline = pose;
+            // Preserve a newly observed open start across a localized retry.
+            if (initial[finger] > .30f) initial = pose;
+            count = 0;
+          }
+          if (baseline[finger] > .30f) {
+            pendingError = "open"; pendingFinger = finger;
+            count = 0;
+            return true;
+          }
+        }
+        times[count] = r.time;
         samples[count++] = raw;
-        if (count >= 5 && r.time - first >= .5 - 1e-9) Finish();
+        // A sparse verification can use two independent, agreeing observations
+        // separated by half a second; reference endpoints still require five.
+        const size_t minimum = step < 3 ? 5 : 2;
+        if (count >= minimum && r.time - times[0] >= .5 - 1e-9) {
+          // Use the most recent window spanning at least half a second, retaining
+          // enough distinct reports. Never synthesize samples from cached state.
+          size_t from = 0;
+          while (count - from > minimum && r.time - times[from+1] >= .5 - 1e-9) ++from;
+          if (from) {
+            std::move(samples.begin()+from, samples.begin()+count, samples.begin());
+            std::move(times.begin()+from, times.begin()+count, times.begin());
+            count -= from;
+          }
+          first = times[0];
+          Finish();
+        }
       }
     }
     return true;
   }
 
  private:
+  void Wait(const char* reason, int finger) {
+    pendingError = reason;
+    pendingFinger = finger;
+  }
+
   void Finish() {
+    if (step >= kVerified) return Reject("invalid");
     FingerValues median, variation;
     std::array<double, 1024> values;
     auto percentile = [&](double fraction) {
@@ -105,11 +160,11 @@ struct FingerCalibration {
       for (size_t j = 0; j < count; ++j) values[j] = samples[j][i];
       std::sort(values.begin(), values.begin() + count);
       median[i] = percentile(.5);
-      variation[i] = percentile(.9) - percentile(.1);
+      variation[i] = count == 2 ? values[1] - values[0] : percentile(.9) - percentile(.1);
       // Endpoint measurements need all channels stable. During verification,
       // only the highlighted finger must be stable; adjacent fingers may move.
       if (variation[i] > .060000001 && (step < 3 || i == finger_calibration_protocol::Finger(step)))
-        return Reject("unstable", i);
+        return Wait("unstable", i);
     }
     if (step < 3) {
       auto next = widths;
@@ -126,28 +181,41 @@ struct FingerCalibration {
     } else {
       const int finger = finger_calibration_protocol::Finger(step);
       const auto curl = candidate.Targets(median);
+      const bool second = (step - 3) % 4 >= 2;
       if (finger_calibration_protocol::Curl(step)) {
-        const float rise = curl[finger] - initial[finger];
-        if (rise < .35f - 1e-6f) return Reject("curl", finger);
-        // A whole fist does not demonstrate which channel is moving. Two neighbors
-        // may move just as much as the highlighted finger (especially the ring).
+        const float rise = curl[finger] - baseline[finger];
+        // Every cycle must demonstrate motion, and the pair must meet the original
+        // excursion criterion on average. A weak first cycle needs a stronger second.
+        if (rise < .25f - 1e-6f || (second && rise + firstRise < .70f - 1e-6f))
+          return Wait("curl", finger);
         bool wholeHand = true;
-        unsigned moved = 0;
         for (int i = 0; i < 4; ++i) {
           if (i == finger) continue;
-          const float movement = curl[i] - initial[i];
-          wholeHand &= movement >= std::max(.30f, .75f * rise) - 1e-6f;
-          if (std::abs(i - finger) == 1 && std::abs(movement) > .5f * rise + 1e-6f)
-            moved |= 1u << i;
+          wholeHand &= curl[i] - baseline[i] >= std::max(.30f, .75f * rise) - 1e-6f;
         }
-        if (wholeHand) return Reject("wholeHand", finger);
-        neighbours |= moved;
+        if (wholeHand) return Wait("wholeHand", finger);
+        for (int i = 0; i < 4; ++i) excursion[i] = curl[i] - baseline[i];
+        if (!second) {
+          firstRise = rise;
+          firstExcursion = excursion;
+        }
         peak = curl[finger];
+        initial = baseline;
       } else {
-        if (peak - curl[finger] < .25f - 1e-6f || curl[finger] > std::min(.30f, initial[finger] + .20f) + 1e-6f)
-          return Reject("return", finger);
-        // Relax the next finger before measuring its curl. The others need not be still.
-        if (finger_calibration_protocol::LastReturn(step) && finger < 3 && curl[finger+1] > .30f + 1e-6f) return Reject("open", finger+1);
+        const float fall = peak - curl[finger];
+        if (fall < .20f - 1e-6f || curl[finger] > std::min(.30f, initial[finger] + .20f) + 1e-6f ||
+            (second && fall + firstFall < .50f - 1e-6f))
+          return Wait("return", finger);
+        if (!second) firstFall = fall;
+        else {
+          // Combine paired, normalized excursions, not time-aligned waveforms.
+          // These ratios describe co-movement, not proof of electrical interference.
+          for (int i = 0; i < 4; ++i) {
+            coupling[finger][i] = .5 * (firstExcursion[i] / firstRise + excursion[i] / excursion[finger]);
+            if (std::abs(i - finger) == 1 && std::abs(coupling[finger][i]) > .5)
+              neighbours |= 1u << i;
+          }
+        }
         initial = curl;
       }
     }

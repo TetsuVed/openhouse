@@ -1941,6 +1941,10 @@ msgstr ""
 msgid "Relax your hand open. Let neighboring fingers move naturally."
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:2923
+msgid "Cycle"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:2924
 #, c-format
 msgid "4. Curl and hold: %s"
@@ -1988,7 +1992,7 @@ msgid "Relax your hand and try the highlighted finger, not a full fist."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2948
-msgid "Relax the next finger before continuing."
+msgid "Relax the highlighted finger before curling."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2949
@@ -2001,8 +2005,8 @@ msgstr "Мало данных. Отведите пальцы, снова под�
 
 #: apps/openhouse-overlay/ui.cpp:2953
 #, c-format
-msgid "Hold still (%d readings)"
-msgstr "Не двигайтесь (замеров: %d)"
+msgid "Collecting sensor readings: %d"
+msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2956
 #, c-format
@@ -2037,6 +2041,9 @@ msgstr "ЛКМ: вращать   ПКМ: сдвигать   Колесо: мас
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "Пол оценочный: откалибруйте пол для точного покрытия"
+
+#~ msgid "Hold still (%d readings)"
+#~ msgstr "Не двигайтесь (замеров: %d)"
 
 #~ msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 #~ msgstr "2. Раскройте ладонь. Уберите все пальцы с рукоятки и курка."

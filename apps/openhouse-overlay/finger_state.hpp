@@ -176,14 +176,14 @@ struct FingerGuide {
     if (rejectedSave && stateTime > *rejectedSave) rejectedSave.reset();
     if (state.step != step) {
       step = state.step;
-      cue = step < lh::openvr::finger_calibration_protocol::kVerified ? now + (step == 0 ? 5 : 2) : 0;
+      cue = step < lh::openvr::finger_calibration_protocol::kVerified ? now + (step == 0 ? 5 : step < 3 ? 2 : .01) : 0;
     }
     if (state.preview || state.previewPending) previewRequested = false;
   }
   bool CaptureDue(double now, bool pending) const { return cue && now >= cue && !pending; }
   bool KeepAfterRejection(std::string_view action, double now, double hostTime) {
     if (action == "save") rejectedSave = hostTime;
-    if (action == "capture") cue = now + 2;
+    if (action == "capture") cue = now + (step < 3 ? 2 : .01);
     if (action == "preview") previewRequested = false;
     return action == "capture" || action == "retry" || action == "preview" || action == "save";
   }

@@ -395,6 +395,8 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
       ++r.sequence;
       ASSERT_TRUE(c.Receive(r));
     }
+    if (c.measuring) c.Tick(c.start + 4);
+    r.time = std::max(r.time, c.start + 4);
   };
   // Wrong finger and whole-fist movement must not pass.
   hold({.1, .7, .3, .4});
@@ -403,16 +405,18 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
   EXPECT_STREQ(c.error, "wholeHand");
   EXPECT_EQ(c.neighbours, 0u);
   hold({.8, .5, .3, .4}); // index curl, substantial middle movement
-  EXPECT_EQ(c.neighbours, 2u);
+  EXPECT_EQ(c.neighbours, 0u); // diagnostic combines both cycles
   hold({.6, .2, .3, .4});
   EXPECT_STREQ(c.error, "return");
-  hold({.1, .5, .3, .4}); // first return need not relax next finger yet
+  hold(profile.open); // first return
   EXPECT_EQ(c.step, 5);
   hold({.8, .5, .3, .4});
   hold({.1, .5, .3, .4});
-  EXPECT_STREQ(c.error, "open"); // next finger not relaxed at final return
-  hold({.1, .25, .3, .4});
-  hold({.1, .35, .3, .4}); // insufficient rise from previous return
+  EXPECT_EQ(c.step, 7); // next finger need not relax during index return
+  EXPECT_EQ(c.neighbours, 2u);
+  hold({.1, .7, .3, .4}); // middle was not yet relaxed
+  EXPECT_STREQ(c.error, "open");
+  hold({.1, .25, .3, .4}); // establish a fresh relaxed middle baseline
   EXPECT_STREQ(c.error, "curl");
   for (int cycle = 0; cycle < 2; ++cycle) {
     hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
@@ -465,12 +469,81 @@ TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
     }
   };
   capture(true);
+  EXPECT_TRUE(c.measuring);
+  c.Tick(c.start + 4);
   EXPECT_EQ(c.step, 11);
   EXPECT_STREQ(c.error,"unstable");
   EXPECT_EQ(c.failedFinger, 2);
   capture(false);
   EXPECT_EQ(c.step, 12);
-  EXPECT_NE(c.neighbours, 0u);
+  EXPECT_GT(c.excursion[1], 0.f);
+}
+
+TEST(Fingers, SparseVerificationCombinesTwoCyclesWithoutCachedSamples) {
+  FingerCalibration c{};
+  c.candidate = profile;
+  c.step = 3;
+  lh::runtime::FingerReport r{};
+  auto observe = [&](double t, FingerValues p, bool fresh = true) {
+    r.time = t; r.proximity = p;
+    if (fresh) ++r.sequence;
+    ASSERT_TRUE(c.Receive(r));
+  };
+  c.Begin(0);
+  auto weak = profile.open; weak[0] += .21; weak[1] += .10; // normalized rise .30
+  observe(.05, weak); // arrives before the old blind settling period
+  observe(.60, weak, false);
+  EXPECT_EQ(c.count, 1u);
+  EXPECT_EQ(c.step, 3);
+  observe(.65, weak);
+  ASSERT_EQ(c.step, 4);
+  c.Begin(.7);
+  observe(.8, profile.open);
+  observe(1.4, profile.open);
+  ASSERT_EQ(c.step, 5);
+  c.Begin(1.5);
+  observe(1.6, weak);
+  observe(2.2, weak);
+  EXPECT_EQ(c.step, 5); // two weak curls cannot satisfy combined excursion
+  auto strong = profile.open; strong[0] += .35; strong[1] += .2;
+  observe(2.3, strong);
+  observe(2.9, strong);
+  ASSERT_EQ(c.step, 6);
+  c.Begin(3);
+  observe(3.1, profile.open);
+  observe(3.7, profile.open);
+  EXPECT_EQ(c.step, 7);
+  EXPECT_NEAR(c.coupling[0][0], 1, 1e-6);
+  EXPECT_NEAR(c.coupling[0][1], (.2/.3 + .4/.5)/2, 1e-6);
+  EXPECT_EQ(c.neighbours, 2u);
+  EXPECT_EQ(c.candidate, profile);
+}
+
+TEST(Fingers, VerificationWaitsForStableWindowAndRejectsSparseReferences) {
+  FingerCalibration c{};
+  c.candidate = profile;
+  c.step = 3;
+  lh::runtime::FingerReport r{};
+  auto send = [&](double t, double index) {
+    r.time = t; ++r.sequence; r.proximity = profile.open; r.proximity[0] = index;
+    ASSERT_TRUE(c.Receive(r));
+  };
+  c.Begin(0);
+  send(.1, .45); send(.7, .65);
+  EXPECT_TRUE(c.measuring);
+  send(.8, .75); send(1.4, .75);
+  EXPECT_EQ(c.step, 4);
+  c.Begin(1.5);
+  send(1.6, .1);
+  c.Tick(5.5);
+  EXPECT_STREQ(c.error, "sparse");
+  EXPECT_EQ(c.step, 4);
+  c.step = 0;
+  c.Begin(6);
+  send(6.4, .4); send(7.0, .4);
+  c.Tick(10);
+  EXPECT_STREQ(c.error, "sparse");
+  EXPECT_EQ(c.step, 0);
 }
 
 TEST(Fingers, ButtonAfterSettlingDoesNotRecheckCachedA1) {

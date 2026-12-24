@@ -1949,6 +1949,10 @@ msgstr ""
 msgid "Relax your hand open. Let neighboring fingers move naturally."
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:2923
+msgid "Cycle"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:2924
 #, c-format
 msgid "4. Curl and hold: %s"
@@ -1996,7 +2000,7 @@ msgid "Relax your hand and try the highlighted finger, not a full fist."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2948
-msgid "Relax the next finger before continuing."
+msgid "Relax the highlighted finger before curling."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2949
@@ -2009,8 +2013,8 @@ msgstr "측정값이 부족합니다. 손가락을 뗐다가 다시 가까이 �
 
 #: apps/openhouse-overlay/ui.cpp:2953
 #, c-format
-msgid "Hold still (%d readings)"
-msgstr "유지하세요 (%d회 측정)"
+msgid "Collecting sensor readings: %d"
+msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2956
 #, c-format
@@ -2045,6 +2049,9 @@ msgstr "드래그: 회전   오른쪽 드래그: 이동   스크롤: 확대/축�
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "바닥 추정값: 정확한 범위를 위해 바닥을 보정하세요"
+
+#~ msgid "Hold still (%d readings)"
+#~ msgstr "유지하세요 (%d회 측정)"
 
 #~ msgid "2. Open your hand. Lift all fingers off the grip and trigger."
 #~ msgstr "2. 손을 펴고 손잡이와 트리거에서 모든 손가락을 떼세요."
