@@ -2891,7 +2891,6 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Relax your hand open. Lift all fingers off the grip and trigger."));
   else if (f.step < lh::openvr::finger_calibration_protocol::kVerified) {
     ImGui::TextWrapped("%s", TR("Relax your hand open. Let neighboring fingers move naturally."));
-    ImGui::TextDisabled("%s %d / %d", TR("Cycle"), 1 + ((f.step - 3) % 4) / 2, 2);
     ImGui::TextColored(kAccent, lh::openvr::finger_calibration_protocol::Curl(f.step) ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[lh::openvr::finger_calibration_protocol::Finger(f.step)]);
   }
   else ImGui::TextWrapped("%s", f.preview ? TR("5. Preview active in games. Test your hand before saving.") :
@@ -2915,7 +2914,6 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
                          f.error == "range" ? TR("Check the strap and restart for more range.") :
                          f.error == "reference" ? TR("Finger drumming showed more range. Start over and measure the reference poses again.") :
                          f.error == "openReference" ? TR("The index opened farther during verification. Retry the open reference.") :
-                         f.error == "repeatCycle" ? TR("Repeat the highlighted cycle; the other cycle is kept.") :
                          f.error == "unstable" ? TR("Hold still.") :
                          f.error == "curl" ? TR("Curl the highlighted finger farther.") :
                          f.error == "wholeHand" ? TR("Relax your hand and try the highlighted finger, not a full fist.") :

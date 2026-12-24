@@ -18,10 +18,10 @@
 // saved asynchronously per serial while no calibration is underway. During setup
 // raw is absent without a genuine A1 in the last 250 ms. Preview expires after 500 ms without
 // a successful captured free-hand frame, even with keepAlive.
-// workflow:5 identifies baseline-stable two-cycle natural curl/extend verification; start must echo it to avoid using
+// workflow:6 identifies baseline-stable one-cycle natural curl/extend verification; start must echo it to avoid using
 // incompatible prompts with an older overlay. Missing workflow means the legacy guide.
 // start, retry, reset, save, overrides or cancel change generation. capture, retry, preview and save also
-// echo step (0..2 references, 3..18 alternating curl/extend, 19 verified). keepAlive every second.
+// echo step (0..2 references, 3..10 alternating curl/extend, 11 verified). keepAlive every second.
 //   hello  {"type":"hello","protocol":1,"name":"openhouse","host":"...","pid":N}
 //   log    {"type":"log","t":S,"level":"DEBUG|INFO|WARN|ERR","serial":"...","text":"..."}
 //   state  {"type":"state","t":S,

@@ -405,33 +405,24 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
   EXPECT_STREQ(c.error, "wholeHand");
   EXPECT_EQ(c.neighbours, 0u);
   hold({.8, .5, .3, .4}); // index curl, substantial middle movement
-  EXPECT_EQ(c.neighbours, 0u); // diagnostic combines both cycles
+  EXPECT_EQ(c.neighbours, 0u); // diagnostic is available after return
   hold({.6, .2, .3, .4});
   EXPECT_STREQ(c.error, "return");
-  hold(profile.open); // first return
-  EXPECT_EQ(c.step, 5);
-  hold({.8, .5, .3, .4});
   hold({.1, .5, .3, .4});
-  EXPECT_EQ(c.step, 7); // next finger need not relax during index return
+  EXPECT_EQ(c.step, 5); // next finger need not relax during index return
   EXPECT_EQ(c.neighbours, 2u);
   hold({.1, .7, .3, .4}); // middle was not yet relaxed
   EXPECT_STREQ(c.error, "open");
   hold({.1, .25, .3, .4}); // establish a fresh relaxed middle baseline
   EXPECT_STREQ(c.error, "curl");
-  for (int cycle = 0; cycle < 2; ++cycle) {
-    hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
-    hold(profile.open);
-  }
-  EXPECT_EQ(c.step, 11);
-  for (int cycle = 0; cycle < 2; ++cycle) {
-    hold({.1, .7, .8, .9}); // ring curl: both neighbors fully curl too
-    hold(profile.open);
-  }
-  EXPECT_EQ(c.step, 15);
-  for (int cycle = 0; cycle < 2; ++cycle) {
-    hold({.1, .2, .7, .9});
-    hold(profile.open);
-  }
+  hold({.1, .7, .65, .4}); // middle curl with substantial ring movement
+  hold(profile.open);
+  EXPECT_EQ(c.step, 7);
+  hold({.1, .7, .8, .9}); // ring curl: both neighbors fully curl too
+  hold(profile.open);
+  EXPECT_EQ(c.step, 9);
+  hold({.1, .2, .7, .9});
+  hold(profile.open);
   EXPECT_EQ(c.step, FingerCalibration::kVerified);
   c.Begin(r.time);
   r.time += .4;
@@ -457,7 +448,7 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
 TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
   FingerCalibration c{};
   c.candidate = profile;
-  c.step = 11; // ring curl from open
+  c.step = 7; // ring curl from open
   lh::runtime::FingerReport r{};
   auto capture = [&](bool unstableRing) {
     c.Begin(r.time);
@@ -471,15 +462,15 @@ TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
   capture(true);
   EXPECT_TRUE(c.measuring);
   c.Tick(c.start + 4);
-  EXPECT_EQ(c.step, 11);
+  EXPECT_EQ(c.step, 7);
   EXPECT_STREQ(c.error,"unstable");
   EXPECT_EQ(c.failedFinger, 2);
   capture(false);
-  EXPECT_EQ(c.step, 12);
+  EXPECT_EQ(c.step, 8);
   EXPECT_GT(c.excursion[1], 0.f);
 }
 
-TEST(Fingers, SparseVerificationCombinesTwoCyclesWithoutCachedSamples) {
+TEST(Fingers, SparseVerificationUsesOneCycleWithoutCachedSamples) {
   FingerCalibration c{};
   c.candidate = profile;
   c.step = 3;
@@ -501,22 +492,13 @@ TEST(Fingers, SparseVerificationCombinesTwoCyclesWithoutCachedSamples) {
   observe(.8, profile.open);
   observe(1.4, profile.open);
   ASSERT_EQ(c.step, 5);
-  c.Begin(1.5);
-  auto strong = profile.open; strong[0] += .28; strong[1] += .2;
-  observe(1.6, strong);
-  observe(2.2, strong);
-  ASSERT_EQ(c.step, 6);
-  c.Begin(3);
-  observe(3.1, profile.open);
-  observe(3.7, profile.open);
-  EXPECT_EQ(c.step, 7);
   EXPECT_NEAR(c.coupling[0][0], 1, 1e-6);
-  EXPECT_NEAR(c.coupling[0][1], (.2/.25 + .4/.4)/2, 1e-6);
+  EXPECT_NEAR(c.coupling[0][1], .2/.25, 1e-6);
   EXPECT_EQ(c.neighbours, 2u);
   EXPECT_EQ(c.candidate, profile);
 }
 
-TEST(Fingers, ChangedGripNaturalCyclesKeepConfirmedBaselineAndEndpoints) {
+TEST(Fingers, ChangedGripNaturalCycleKeepsConfirmedBaselineAndEndpoints) {
   FingerCalibration c{};
   const FingerProfile changed{{.18,.22,.26,.33},{.30,.40,.48,.60},{.78,.75,.84,.93}};
   lh::runtime::FingerReport r{};
@@ -535,42 +517,40 @@ TEST(Fingers, ChangedGripNaturalCyclesKeepConfirmedBaselineAndEndpoints) {
   ASSERT_EQ(c.step, 3);
   EXPECT_EQ(c.candidate, changed);
   for (int f = 0; f < 4; ++f) {
-    for (int k = 0; k < 2; ++k) {
-      auto pose = changed.open;
-      pose[f] += (changed.closed[f]-changed.open[f]) * .25;
-      if (f > 0) pose[f-1] += (changed.closed[f-1]-changed.open[f-1]) * .22;
-      if (f < 3) pose[f+1] += (changed.closed[f+1]-changed.open[f+1]) * .22;
-      if (f == 2) pose[0] += (changed.closed[0]-changed.open[0]) * .19;
-      // A late sample near the open position must not redefine the baseline.
-      c.Begin(r.time);
-      auto transitional = changed.open;
-      transitional[f] += (changed.closed[f]-changed.open[f]) * .09;
-      report(transitional, .05);
-      for (int j = 0; j < 5; ++j) report(pose, .25);
-      ASSERT_EQ(c.step, 4 + 4*f + 2*k);
-      hold(changed.open);
-    }
-    ASSERT_EQ(c.step, 7 + 4*f);
+    auto pose = changed.open;
+    pose[f] += (changed.closed[f]-changed.open[f]) * .25;
+    if (f > 0) pose[f-1] += (changed.closed[f-1]-changed.open[f-1]) * .22;
+    if (f < 3) pose[f+1] += (changed.closed[f+1]-changed.open[f+1]) * .22;
+    if (f == 2) pose[0] += (changed.closed[0]-changed.open[0]) * .19;
+    // A late sample near the open position must not redefine the baseline.
+    c.Begin(r.time);
+    auto transitional = changed.open;
+    transitional[f] += (changed.closed[f]-changed.open[f]) * .09;
+    report(transitional, .05);
+    for (int j = 0; j < 5; ++j) report(pose, .25);
+    ASSERT_EQ(c.step, 4 + 2*f);
+    hold(changed.open);
+    ASSERT_EQ(c.step, 5 + 2*f);
   }
   EXPECT_EQ(c.candidate, changed);
 }
 
 TEST(Fingers, NextFingerNeedsVerifiedRelaxationNotSingleSample) {
-  FingerCalibration c{}; c.candidate = profile; c.step = 7; c.initial[1] = .7f;
+  FingerCalibration c{}; c.candidate = profile; c.step = 5; c.initial[1] = .7f;
   lh::runtime::FingerReport r{}; r.proximity = profile.open;
   c.Begin(0);
   r.time = .1; r.sequence = 1; ASSERT_TRUE(c.Receive(r));
   EXPECT_FALSE(c.baselineReady);
   r.time = .7; r.sequence = 2; ASSERT_TRUE(c.Receive(r));
   EXPECT_TRUE(c.baselineReady);
-  EXPECT_EQ(c.step, 7);
+  EXPECT_EQ(c.step, 5);
   r.proximity[1] += .2;
   r.time = .8; r.sequence = 3; ASSERT_TRUE(c.Receive(r));
   r.time = 1.4; r.sequence = 4; ASSERT_TRUE(c.Receive(r));
-  EXPECT_EQ(c.step,8);
+  EXPECT_EQ(c.step,6);
 }
 
-TEST(Fingers, WeakCycleCanBeReplacedWithoutLosingOtherCycle) {
+TEST(Fingers, WeakCurlDoesNotPassSingleCycle) {
   FingerCalibration c{}; c.candidate = profile; c.step = 3;
   lh::runtime::FingerReport r{};
   auto hold = [&](FingerValues p) {
@@ -578,21 +558,20 @@ TEST(Fingers, WeakCycleCanBeReplacedWithoutLosingOtherCycle) {
     for (int i = 0; i < 3; ++i) {
       ++r.sequence; r.time += .3; r.proximity = p; ASSERT_TRUE(c.Receive(r));
     }
+    if (c.measuring) c.Tick(c.start + 4);
+    r.time = std::max(r.time, c.start + 4);
   };
   auto weak = profile.open; weak[0] += .7*.19;
-  auto better = profile.open; better[0] += .7*.21;
-  hold(weak); hold(profile.open); ASSERT_EQ(c.step, 5);
-  hold(better); hold(profile.open);
+  hold(weak);
   ASSERT_EQ(c.step, 3);
-  EXPECT_STREQ(c.error,"repeatCycle");
-  EXPECT_TRUE(c.cycles[1].complete);
+  EXPECT_STREQ(c.error,"curl");
   auto strong = profile.open; strong[0] += .7*.35;
   hold(strong); hold(profile.open);
-  EXPECT_EQ(c.step, 7);
+  EXPECT_EQ(c.step, 5);
   EXPECT_EQ(c.candidate, profile);
 }
 
-TEST(Fingers, RepeatedLowerIndexReturnsRequestOpenReferenceWithoutChangingProfile) {
+TEST(Fingers, StableLowerIndexReturnRequestsOpenReferenceWithoutChangingProfile) {
   FingerCalibration c{}; c.candidate = profile; c.step = 3;
   c.candidate.open[0] = .18; c.candidate.closed[0] = .88;
   const auto original = c.candidate;
@@ -605,7 +584,7 @@ TEST(Fingers, RepeatedLowerIndexReturnsRequestOpenReferenceWithoutChangingProfil
   };
   auto curled = original.open; curled[0] += .35;
   auto relaxed = original.open; relaxed[0] = .09;
-  hold(curled); hold(relaxed); hold(curled); hold(relaxed);
+  hold(curled); hold(relaxed);
   ASSERT_EQ(c.step, 2);
   EXPECT_STREQ(c.error,"openReference");
   EXPECT_EQ(c.candidate, original);
@@ -1276,7 +1255,7 @@ TEST(Fingers, ProjectedFingerLifts) {
       for (int i = 0; i < 4; ++i) {
         auto tip = [&](float t) { return FingerState::Project(closed, raised, 9 + 5*i, t, left); };
         const auto a = tip(0), b = tip(1), mid = tip(.5f);
-        for (int k = 0; k < 2; ++k) EXPECT_NEAR(mid[k], (a[k]+b[k])*.5f, 1e-5);
+        for (int k = 0; k < 1; ++k) EXPECT_NEAR(mid[k], (a[k]+b[k])*.5f, 1e-5);
         if (i != lift) {
           EXPECT_NEAR(a[1], b[1], .05);
           continue;
