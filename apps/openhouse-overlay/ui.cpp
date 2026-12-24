@@ -214,6 +214,7 @@ Ui::Ui(int port) : client_(port) {
     detail_ = j.value("advanced", false) ? viewer::Detail::Advanced : viewer::Detail::Basic;
     logs_.Filter().debug = j.value("debugLog", false);
     touchMapEnabled_ = j.value("showLiveTouchMap", false);
+    touchMapSide_ = std::clamp(j.value("liveTouchMapSide", 0), 0, 1);
   }
   update_.Start();
   // OPENHOUSE_OVERLAY_PAGE (testing, with OPENHOUSE_OVERLAY_SNAPSHOT): the page shown first.
@@ -232,7 +233,7 @@ Ui::Ui(int port) : client_(port) {
 }
 
 void Ui::SaveSettings() const {
-  const json j = {{"advanced", detail_ == viewer::Detail::Advanced}, {"debugLog", const_cast<Ui*>(this)->logs_.Filter().debug}, {"showLiveTouchMap", touchMapEnabled_}};
+  const json j = {{"advanced", detail_ == viewer::Detail::Advanced}, {"debugLog", const_cast<Ui*>(this)->logs_.Filter().debug}, {"showLiveTouchMap", touchMapEnabled_}, {"liveTouchMapSide", touchMapSide_}};
   std::error_code ec;
   std::filesystem::create_directories(SettingsPath().parent_path(), ec);
   std::ofstream(SettingsPath()) << j.dump(2) << "\n";
@@ -2712,6 +2713,7 @@ static void DrawHand(const viewer::FingerState::Joints& from, const viewer::Fing
 }
 
 void Ui::FingerTracking() {
+  touchMapVisible_ = false;
   if (BigButton(TR("Back"))) { fingerPage_ = false; StopTouchMap(); return ConfirmFingerReset(); }
   ImGui::SameLine();
   ImGui::TextUnformatted(TR("Finger Tracking"));
@@ -2848,6 +2850,7 @@ void Ui::FingerTracking() {
           }
           ImGui::EndDisabled();
           ImGui::EndDisabled();
+          DrawTouchMap(side);
           ImGui::TreePop();
         }
         ImGui::PopID();
@@ -2857,7 +2860,7 @@ void Ui::FingerTracking() {
     }
     ImGui::EndTable();
   }
-  DrawTouchMap();
+  if (!touchMapVisible_ && !touchMapSerial_.empty()) StopTouchMap();
   ConfirmFingerReset(resetValid, openReset);
   if (ended) {
     fingerSerial_.clear();
@@ -2878,7 +2881,7 @@ void Ui::StopTouchMap() {
 }
 
 void Ui::PollTouchMap(bool hidden) {
-  if (!touchMapEnabled_ || hidden || !fingerPage_ || page_ != Page::Settings ||
+  if (!touchMapEnabled_ || !touchMapVisible_ || hidden || !fingerPage_ || page_ != Page::Settings ||
       !fingerSerial_.empty() || !client_.Connected() || !client_.HaveState()) {
     if (!touchMapSerial_.empty()) StopTouchMap();
     return;
@@ -2928,24 +2931,25 @@ ImU32 HeatColor(float t, bool fault = false) {
 }
 }
 
-void Ui::DrawTouchMap() {
+void Ui::DrawTouchMap(int side) {
   ImGui::SeparatorText(TR("Where am I touching?"));
-  if (ImGui::Checkbox(TR("Show live touch map"), &touchMapEnabled_)) {
-    if (!touchMapEnabled_) StopTouchMap();
+  bool show = touchMapEnabled_ && touchMapSide_ == side;
+  if (ImGui::Checkbox(TR("Show live touch map"), &show)) {
+    StopTouchMap();
+    touchMapEnabled_ = show;
+    touchMapSide_ = side;
     SaveSettings();
   }
-  if (!touchMapEnabled_) return;
+  if (!show) return;
+  touchMapVisible_ = true;
   ImGui::TextWrapped("%s", TR("Touch the grip or trigger. Brighter squares mean stronger contact."));
-  if (ImGui::RadioButton(TR("Left hand"), touchMapSide_ == 0)) { StopTouchMap(); touchMapSide_ = 0; }
-  ImGui::SameLine();
-  if (ImGui::RadioButton(TR("Right hand"), touchMapSide_ == 1)) { StopTouchMap(); touchMapSide_ = 1; }
   if (!fingerSerial_.empty()) { ImGui::TextDisabled("%s", TR("Touch map paused during calibration.")); return; }
   if (!touchMap_ || now_ - touchMapReceived_ > 1.) {
     ImGui::TextDisabled("%s", TR("Waiting for touch readings..."));
     return;
   }
   const auto& fd = *touchMap_;
-  const bool rightHand = touchMapSide_ == 1;
+  const bool rightHand = side == 1;
   const std::string mode = "norm";
   const float fs = ImGui::GetFontSize();
   ImGui::TextColored(kGood, TR("Live touch map  |  %llu samples"), static_cast<unsigned long long>(fd.frames));
