@@ -114,7 +114,8 @@ struct FingerSetup {
       } else if (action == "reset" && profiles.count(id)) {
         Persist(path, {id, profiles.at(id), {}}, sender);
         return true;
-      } else if (action == "start" && enabled && frame.Fresh(now) && source.SelectFingers(id, connection.epoch)) {
+      } else if (action == "start" && j.contains("workflow") && j.at("workflow").is_number_integer() &&
+                 j.at("workflow") == 2 && enabled && frame.Fresh(now) && source.SelectFingers(id, connection.epoch)) {
         serial = id;
         hold.ignoreTriggerTouch = OverridesFor(overrides, id).ignoreTriggerTouch;
         client = sender;
@@ -153,7 +154,7 @@ struct FingerSetup {
   }
 
   json Status(const std::string& id, double now, bool saved, bool fileError, const FingerFrame& frame = {}) const {
-    json status{{"saved", saved}, {"fileError", fileError}, {"generation", generation}, {"busy", client != 0 || write.valid()}};
+    json status{{"saved", saved}, {"fileError", fileError}, {"workflow", 2}, {"generation", generation}, {"busy", client != 0 || write.valid()}};
     if (id != serial || !client) return status;
     status["step"] = hold.step;
     status["preview"] = hold.preview && frame.Fresh(now);

@@ -13,6 +13,7 @@ struct FingerState {
   uint64_t generation = 0, sequence = 0, epoch = 0;
   std::optional<bool> left;
   std::optional<lh::openvr::FingerOverrides> sensorOverrides;
+  bool naturalWorkflow = false;
   bool attached = false, identityUnconfirmed = false, previewPending = false;
   bool busy = false, saved = false, fileError = false, measuring = false, preview = false, haveRaw = false;
   int step = -1, failed = -1, neighbours = 0, count = 0;
@@ -64,6 +65,10 @@ struct FingerState {
       if (j.contains("epoch")) {
         if (!j.at("epoch").is_number_unsigned()) return {};
         j.at("epoch").get_to(f.epoch);
+      }
+      if (j.contains("workflow")) {
+        if (!j.at("workflow").is_number_integer()) return {};
+        f.naturalWorkflow = j.at("workflow") == 2;
       }
       if (j.contains("left")) f.left = j.at("left").get<bool>();
       if (j.contains("sensorOverrides")) {

@@ -144,6 +144,71 @@ TEST(Fingers, IndividualTouchOverridesRetainAnalogAndClickInputs) {
   EXPECT_TRUE(in.triggerTouch && in.thumbstickTouch && in.trackpadTouch);
 }
 
+TEST(Fingers, OverlayCapabilitiesAndMalformedOverridesWithoutPoseAssets) {
+  using openhouse::viewer::FingerState;
+  FingerSetup setup;
+  auto status = setup.Status("A", 0, true, false);
+  auto state = FingerState::Parse(status);
+  ASSERT_TRUE(state);
+  EXPECT_TRUE(state->naturalWorkflow);
+  EXPECT_FALSE(state->sensorOverrides);
+  status.erase("workflow");
+  state = FingerState::Parse(status);
+  ASSERT_TRUE(state);
+  EXPECT_FALSE(state->naturalWorkflow);
+  EXPECT_TRUE(state->saved);
+  status["workflow"] = 2;
+  status["sensorOverrides"] = FingerOverridesJson({true,true,true,true,.2f});
+  state = FingerState::Parse(status);
+  ASSERT_TRUE(state);
+  ASSERT_TRUE(state->sensorOverrides);
+  EXPECT_TRUE(state->sensorOverrides->triggerTouchOnly);
+  EXPECT_FLOAT_EQ(state->sensorOverrides->stickDeadzone,.2f);
+  status["sensorOverrides"]["ignorePadTouch"] = "true";
+  EXPECT_FALSE(FingerState::Parse(status));
+}
+
+TEST(Fingers, TouchActionOverridesAreIndependentWithoutPoseAssets) {
+  struct Mock : ControllerInputs {
+    std::array<double, InputCount> output{};
+    Mock() {
+      auto axis = [&](Input i, const char* path) { handles_[i] = i + 1; paths_[i] = path; };
+      auto button = [&](Input i, const char* path) { isBool_[i] = true; axis(i, path); };
+      CreateIndexInputs(button, axis, axis);
+    }
+    vr::EVRInputError UpdateBooleanComponent(vr::VRInputComponentHandle_t h, bool value, double) {
+      output[h - 1] = value; return vr::VRInputError_None;
+    }
+    vr::EVRInputError UpdateScalarComponent(vr::VRInputComponentHandle_t h, float value, double) {
+      output[h - 1] = value; return vr::VRInputError_None;
+    }
+  };
+  using C = ControllerInputs;
+  lh::ControllerInput raw;
+  raw.triggerTouch = raw.thumbstickTouch = raw.trackpadTouch = raw.aTouch = raw.bTouch = true;
+  raw.trigger = .02; raw.thumbstickX = .5; raw.thumbstickY = -.2;
+  raw.trackpadX = -.25; raw.trackpadY = .4; raw.trackpadForce = .5; raw.gripForce = .7;
+  raw.fingerIndex = .3; raw.fingerMiddle = .4; raw.fingerRing = .5; raw.fingerPinky = .6;
+  auto send = [&](Mock& host, const lh::ControllerInput& in) {
+    host.SendInputs(in, &host, 0, "A", [](const std::string& msg) { ADD_FAILURE() << msg; }, [](const auto&) {});
+  };
+  Mock baseline, changed;
+  send(baseline, raw);
+  for (unsigned mask = 0; mask < 16; ++mask) {
+    auto in = raw;
+    FingerOverrides{bool(mask&8),bool(mask&1),bool(mask&2),bool(mask&4)}.ApplyTouches(in);
+    send(changed,in);
+    EXPECT_EQ(changed.output[C::TriggerTouch], !(mask&1));
+    EXPECT_EQ(changed.output[C::StickTouch], !(mask&2));
+    EXPECT_EQ(changed.output[C::PadTouch], !(mask&4));
+    for (int i = 0; i < C::InputCount; ++i)
+      if (i != C::TriggerTouch && i != C::StickTouch && i != C::PadTouch)
+        EXPECT_EQ(changed.output[i],baseline.output[i]) << "action " << i << " mask " << mask;
+  }
+  send(changed,raw);
+  EXPECT_EQ(changed.output,baseline.output);
+}
+
 TEST(Fingers, TriggerAndGripActionsStayRaw) {
   struct Mock : ControllerInputs {
     std::map<std::string, bool> buttons;
@@ -491,7 +556,7 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   auto command = [&](const nlohmann::json& request) {
     return setup.Command(request, 1, 0, 0, true, source, {}, profiles, frame, connection, true);
   };
-  nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}};
+  nlohmann::json request{{"serial", "A"}, {"generation", setup.generation}, {"workflow", 2}};
   ++source.epoch;
   for (auto action : {"start", "reset"}) {
     request["action"] = action;
@@ -512,6 +577,11 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   connection = source.Fingers("A");
   request["action"] = "start";
   request["epoch"] = connection.epoch;
+  request.erase("workflow");
+  EXPECT_FALSE(command(request));
+  request["workflow"] = 1;
+  EXPECT_FALSE(command(request));
+  request["workflow"] = 2;
   ASSERT_TRUE(command(request));
   request["action"] = "cancel";
   request["serial"] = nullptr;
@@ -529,7 +599,7 @@ TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
     FingerSetup setup;
     FingerFrame frame{1, 0};
     auto command = [&](const char* action, double now) {
-      return setup.Command({{"serial","A"},{"action",action},{"epoch",source.epoch},{"generation",setup.generation},
+      return setup.Command({{"serial","A"},{"action",action},{"workflow",2},{"epoch",source.epoch},{"generation",setup.generation},
                             {"step",unsigned(setup.hold.step)}}, 1, now, now, true, source, {}, {}, frame, source.Fingers("A"), true);
     };
     ASSERT_TRUE(command("start", 0));
@@ -601,7 +671,7 @@ TEST(Fingers, LeaseAndTransitions) {
   FingerProfiles profiles;
   FingerFrame frame{1, 1};
   auto command = [&](const char* action, uint64_t client = 1, uint64_t generation = 0) {
-    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", generation ? generation : setup.generation},
                           {"step", unsigned(setup.hold.step)}}, client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
@@ -646,7 +716,7 @@ TEST(Fingers, OnlyAcceptedRestartsRenewTheLease) {
   FingerSetup setup;
   FingerFrame frame{1, 10};
   auto command = [&](const char* action, double clock, uint64_t client = 1, unsigned step = 0) {
-    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", step}},
                          client, 10 + clock, clock, true, source, {}, {}, frame, source.Fingers("A"), true);
   };
@@ -676,7 +746,7 @@ TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
   FingerFrame frame;
   frame.SetProfile(profiles.at("A"));
   auto command = [&](const char* action, uint64_t client = 1) {
-    return setup.Command({{"action", action}, {"serial", "A"}, {"epoch", source.epoch},
+    return setup.Command({{"action", action}, {"workflow", 2}, {"serial", "A"}, {"epoch", source.epoch},
                           {"generation", setup.generation}, {"step", unsigned(setup.hold.step)}},
                          client, 1, 1, true, source, {}, profiles, frame, source.Fingers("A"), true);
   };
@@ -724,7 +794,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
   FingerFrame frame{1, 0};
   bool active = true;
   auto command = [&](const char* action, uint64_t epoch = 0) {
-    return setup.Command({{"action",action},{"generation",setup.generation},{"serial","B"},{"epoch",epoch ? epoch : source.epoch},
+    return setup.Command({{"action",action},{"workflow",2},{"generation",setup.generation},{"serial","B"},{"epoch",epoch ? epoch : source.epoch},
                           {"step",unsigned(setup.hold.step)}},
                          1, r.time, r.time, true, source, path, profiles, frame, source.Fingers("B"), active);
   };

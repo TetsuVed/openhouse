@@ -47,7 +47,7 @@ struct ControllerInputs {
     s1(FingerPinky, "/input/finger/pinky");
   }
 
-  // The skeleton can remap curls, but actions always use the raw input.
+  // The skeleton can remap curls; actions retain raw values except explicit touch overrides.
   template<class InputApi, class Skeleton>
   void SendInputs(const ControllerInput& s, InputApi* in, double offset, const std::string& serial,
                   void (*log)(const std::string&), Skeleton sendSkeleton) {

@@ -1341,8 +1341,7 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
     overrides.ApplyTouches(named);
     SendInputs(named, in, offset, info_.serial, Log, [&](const lh::ControllerInput&) {
       if (skeletonHandle_ || skeletonOtherHandle_) {
-        skeletonInput_ = raw;
-        if (info_.controllerType == lh::ControllerType::Mapped) skeletonInput_ = named;
+        skeletonInput_ = info_.controllerType == lh::ControllerType::Mapped ? named : raw;
         SendSkeleton(now);
       }
     });

@@ -107,6 +107,8 @@ If the receiver cannot confirm the controller’s identity, buttons can still wo
 
 **Advanced sensor overrides** (per controller): leave these off unless a sensor is faulty. Ignore index proximity uses binary index curl (touch or pull); it also disables the proximity-based splay cue, while retaining trigger travel and contact. Ignore trigger, thumbstick or trackpad touch substitutes pull/click or click for the corresponding touch sensor; this deliberately affects the touch action and the hand, but not analog values or clicks. A custom thumb pose deadzone only affects the skeletal thumb, not joystick actions. Apply saves the overrides independently of calibration. Reset calibration keeps them; restore defaults in the Advanced section to remove them. They are inactive with experimental tracking off. The calibration guide still verifies all four raw finger channels; a broken proximity channel may prevent calibration, but the overrides do not require a saved calibration.
 
+Use matching driver and overlay builds for this calibration guide. Older versions can still display live tracking and use saved profiles, but the new workflow requires a matching guide.
+
 After connecting or reconnecting, press the trigger until it clicks and release it fully before calibrating. This confirms both trigger travel and click state. If the guide prompts you during setup, repeat this before choosing **Retry**.
 
 ### Debug

@@ -2657,7 +2657,7 @@ void Ui::EstimationSetup() {
 
 void Ui::FingerCommand(const char* action, int step) {
   const uint64_t id = client_.SendCommand(json{{"cmd", "fingerCalibration"}, {"serial", fingerSerial_},
-      {"action", action}, {"generation", fingerGeneration_}, {"epoch", fingerEpoch_}, {"step", step}}.dump());
+      {"action", action}, {"workflow", 2}, {"generation", fingerGeneration_}, {"epoch", fingerEpoch_}, {"step", step}}.dump());
   if (std::string_view(action) == "capture") fingerGuide_.cue = 0;
   if (std::string_view(action) == "preview") fingerGuide_.previewRequested = true;
   if (!id) { fingerSerial_.clear(); Toast(TR("Not connected"), true); return; }
@@ -2795,7 +2795,8 @@ void Ui::FingerTracking() {
         std::snprintf(revisions, sizeof revisions, "/%" PRIu64 "/%" PRIu64 "/%" PRIu64, f.epoch, connection, f.generation);
         ImGui::PushID(d.serial.c_str());
         ImGui::PushID(revisions);
-        ImGui::BeginDisabled(f.busy || old || !enabled || !f.sequence);
+        if (!f.naturalWorkflow) ImGui::TextWrapped("%s", TR("Update the driver to use natural finger calibration."));
+        ImGui::BeginDisabled(f.busy || old || !enabled || !f.sequence || !f.naturalWorkflow);
         if (BigButton(f.saved ? TR("Recalibrate") : TR("Calibrate"))) {
           fingerSerial_ = d.serial;
           fingerGeneration_ = f.generation;
