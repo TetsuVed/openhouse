@@ -593,6 +593,37 @@ TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   EXPECT_EQ(setup.serial, "A");
 }
 
+TEST(Fingers, MatchedOverlayWireStartAndExplicitRejections) {
+  Source source;
+  FingerSetup setup;
+  FingerFrame frame{1, 1};
+  std::string error;
+  auto status = nlohmann::json::parse(setup.Status("A", 1, false, false, frame).dump());
+  status["epoch"] = source.epoch;
+  auto ui = openhouse::viewer::FingerState::Parse(status);
+  ASSERT_TRUE(ui);
+  ASSERT_TRUE(ui->naturalWorkflow);
+  nlohmann::json wire{{"cmd","fingerCalibration"},{"type","command"},{"id",1},
+      {"action","start"},{"serial","A"},{"workflow",2},{"generation",ui->generation},{"epoch",ui->epoch},{"step",-1}};
+  auto send = [&](bool enabled, double now) {
+    error.clear();
+    return setup.Command(nlohmann::json::parse(wire.dump()), 1, now, now, enabled,
+        source, {}, {}, frame, source.Fingers("A"), true, {}, &error);
+  };
+  wire.erase("workflow");
+  EXPECT_FALSE(send(true, 1));
+  EXPECT_EQ(error, "Driver and overlay calibration workflows do not match.");
+  wire["workflow"] = 2;
+  EXPECT_FALSE(send(false, 1));
+  EXPECT_EQ(error, "Experimental finger tracking is disabled.");
+  EXPECT_FALSE(send(true, 1.26));
+  EXPECT_EQ(error, "Free-hand skeleton frame is stale; retry with a live preview.");
+  ASSERT_TRUE(send(true, 1));
+  EXPECT_TRUE(error.empty());
+  EXPECT_EQ(setup.client, 1u);
+  EXPECT_EQ(setup.generation, ui->generation + 1);
+}
+
 TEST(Fingers, PreviewExpiresWithoutSubmittedFramesDespiteKeepAlive) {
   for (bool initialSuccess : {false, true}) {
     Source source;
