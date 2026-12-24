@@ -259,7 +259,7 @@ class UsbTransport {
   // Whether its radio is in Bluetooth mode; nullopt if there is none or it didn't answer.
   std::optional<bool> BluetoothRadioOn();
 
-  std::optional<TouchMapSample> TouchMap(const std::string& serial, uint64_t owner, bool on);
+  std::optional<TouchMapSample> TouchMap(const std::string& serial, uint64_t owner, bool on, std::string* status = nullptr);
 
   // The radio serial of the device connected to an open receiver (dongle), 0 if none, or
   // nullopt if it didn't answer. A short query, for the watchdog (watchdog.cpp).
@@ -444,12 +444,16 @@ class UsbTransport {
   void SetReceiver(const Open& o, const std::string& connected);
   void DropReceiver(const std::string& serial);
   // No worker, allocated sample, or console traffic until a viewer leases it.
+  struct ConsoleEndpoint { std::string wiredPath, wirelessPath; };
+  std::map<std::string, ConsoleEndpoint> consoleEndpoints_;
+  void NoteConsoleEndpoint(const Open& o, bool added);
   struct TouchMapRun {
     std::string serial;
     uint64_t owner = 0;
     double until = 0, lastFrame = 0;
     bool cancelled = false;
     TouchMapSample sample;
+    std::string status = "Finding controller endpoint...";
   };
   std::mutex touchMutex_;
   std::condition_variable touchCv_;

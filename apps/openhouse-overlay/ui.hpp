@@ -116,7 +116,7 @@ class Ui {
   bool fingerPage_ = false;
   bool touchMapEnabled_ = false, touchMapVisible_ = false;
   int touchMapSide_ = 0;
-  std::string touchMapSerial_;
+  std::string touchMapSerial_, touchMapStatus_;
   std::shared_ptr<lh::TouchMapSample> touchMap_;
   uint64_t touchMapPending_ = 0;
   double touchMapNext_ = 0, touchMapReceived_ = 0;

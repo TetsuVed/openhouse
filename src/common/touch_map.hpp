@@ -7,7 +7,8 @@
 #include <string_view>
 namespace lh::touch_map {
 inline int ConsumePadBlocks(std::string& buffer, std::array<int, 42>* latest) {
-  constexpr std::string_view markers[] = {"Fingers Norm:", "Fingers Normalized:"};
+  constexpr std::string_view markers[] = {"Fingers Raw:", "Fingers Cal:", "Fingers Norm:",
+                                          "Fingers Calibrated:", "Fingers Normalized:"};
   int parsed = 0;
   size_t keepFrom = 0;
   for (;;) {
@@ -38,7 +39,6 @@ inline int ConsumePadBlocks(std::string& buffer, std::array<int, 42>* latest) {
       const long v = std::strtol(p, &next, 10);
       if (next == p) { aborted = true; break; }
       if (next == end) break;  // trailing digits may still be arriving in the next chunk
-      if (v < 0 || v > 255) { aborted = true; break; }
       vals[size_t(count++)] = int(v);
       p = next;
     }

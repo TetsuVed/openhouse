@@ -317,8 +317,8 @@ class SessionImpl final : public Session, public InputSinkBase,
   void HoldDoormanDongle(const std::string& serial, double seconds) override {
     if (usb_) usb_->HoldDoormanDongle(serial, seconds);
   }
-  std::optional<TouchMapSample> TouchMap(const std::string& serial, uint64_t owner, bool on) override {
-    return usb_ ? usb_->TouchMap(serial, owner, on) : std::nullopt;
+  std::optional<TouchMapSample> TouchMap(const std::string& serial, uint64_t owner, bool on, std::string* status) override {
+    return usb_ ? usb_->TouchMap(serial, owner, on, status) : std::nullopt;
   }
   bool SetPairing(const std::string& receiver, double seconds) override {
     return usb_ && usb_->SetPairing(receiver, int(std::lround(seconds * 1000)));

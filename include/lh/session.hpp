@@ -430,7 +430,7 @@ class Session {
   // (openhouse-updater writing its firmware); 0 takes it back.
   virtual void HoldDoormanDongle(const std::string& serial, double seconds) { (void)serial; (void)seconds; }
   // openhouse: the role and repeater status of each Doorman Dongle whose firmware has repeaters.
-  virtual std::optional<TouchMapSample> TouchMap(const std::string&, uint64_t, bool) { return {}; }
+  virtual std::optional<TouchMapSample> TouchMap(const std::string&, uint64_t, bool, std::string* = nullptr) { return {}; }
   virtual std::vector<DoormanRepeaterStatus> DoormanDongles() const { return {}; }
   // Stores a name on an openhouse slot ("OHDG-.../3"); false if there's no such slot.
   virtual bool SetReceiverName(const std::string& receiver, const std::string& name) = 0;

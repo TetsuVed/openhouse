@@ -295,6 +295,7 @@ void Ui::Poll(double now, bool hidden) {
   for (const auto& r : replies) {
     if (touchMapPending_ && r.id == touchMapPending_) {
       touchMapPending_ = 0;
+      touchMapStatus_ = r.ok ? r.touchMapStatus : r.error;
       if (touchMapEnabled_ && !hidden && fingerPage_ && r.ok && r.touchMap) {
         touchMap_ = r.touchMap;
         touchMapReceived_ = now;
@@ -2875,6 +2876,7 @@ void Ui::StopTouchMap() {
   if (!touchMapSerial_.empty())
     client_.SendCommand(json{{"cmd","touchMap"},{"on",false}}.dump());
   std::string{}.swap(touchMapSerial_);
+  std::string{}.swap(touchMapStatus_);
   touchMapPending_ = 0;
   touchMapNext_ = touchMapReceived_ = 0;
   touchMap_.reset();
@@ -2897,7 +2899,7 @@ void Ui::PollTouchMap(bool hidden) {
     touchMapPending_ = client_.SendCommand(json{{"cmd","touchMap"},{"on",true},{"serial",serial}}.dump());
     touchMapNext_ = now_ + .25;
   }
-  if (now_ - touchMapReceived_ > 1.) touchMap_.reset();
+  if (now_ - touchMapReceived_ > 3.5) touchMap_.reset();
 }
 
 // Godzilla's heatmap color ramp and cell layout, adapted from PR #297.
@@ -2944,8 +2946,8 @@ void Ui::DrawTouchMap(int side) {
   touchMapVisible_ = true;
   ImGui::TextWrapped("%s", TR("Touch the grip or trigger. Brighter squares mean stronger contact."));
   if (!fingerSerial_.empty()) { ImGui::TextDisabled("%s", TR("Touch map paused during calibration.")); return; }
-  if (!touchMap_ || now_ - touchMapReceived_ > 1.) {
-    ImGui::TextDisabled("%s", TR("Waiting for touch readings..."));
+  if (!touchMap_ || now_ - touchMapReceived_ > 3.5) {
+    ImGui::TextDisabled("%s", touchMapStatus_.empty() ? TR("Waiting for touch readings...") : touchMapStatus_.c_str());
     return;
   }
   const auto& fd = *touchMap_;

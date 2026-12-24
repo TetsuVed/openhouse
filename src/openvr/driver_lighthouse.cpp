@@ -2732,7 +2732,9 @@ class Provider : public IServerTrackedDeviceProvider {
             session_->TouchMap("", c.client, false);
             error = "Controller unavailable.";
           } else {
-            const auto sample = session_->TouchMap(serial, c.client, true);
+            std::string status;
+            const auto sample = session_->TouchMap(serial, c.client, true, &status);
+            reply["touchMapStatus"] = status;
             if (sample) reply["touchMap"] = {{"pads", sample->pads}, {"frames", sample->frames}};
             reply["ok"] = true;
           }
