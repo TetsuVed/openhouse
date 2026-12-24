@@ -96,35 +96,42 @@ struct FingerSetup {
   bool Command(const json& j, uint64_t sender, double now, double clock, bool enabled,
                runtime::FingerSource& source, const std::filesystem::path& path, const FingerProfiles& profiles,
                FingerFrame& frame, const runtime::FingerConnection& connection, bool active,
-               const FingerOverridesBySerial& overrides = {}) {
+               const FingerOverridesBySerial& overrides = {}, std::string* error = nullptr) {
+    auto reject = [&](const char* reason) { if (error) *error = reason; return false; };
     const auto* name = CommandSerial(j);
     if (!name || name->empty() || !j.contains("generation") || !j.at("generation").is_number_unsigned() ||
-        j.at("generation") != generation || !j.contains("action")) return false;
+        j.at("generation") != generation || !j.contains("action")) return reject("Calibration state changed; refresh and retry.");
     const auto& id = *name;
     const auto& action = j.at("action");
-    if (!sender || (!active && action != "reset") || (write.valid() && action != "keepAlive" && action != "cancel") ||
-        !connection.attached || source.Fingers(id) != connection) return false;
+    if (!sender) return reject("No calibration client.");
+    if (!active && action != "reset") return reject("Controller is not active.");
+    if (write.valid() && action != "keepAlive" && action != "cancel") return reject("Profile write in progress.");
+    if (!connection.attached || source.Fingers(id) != connection) return reject("Controller attachment changed; reconnect and retry.");
     if (!client) {
-      if (!j.contains("epoch") || !j.at("epoch").is_number_unsigned() || j.at("epoch") != connection.epoch) return false;
+      if (!j.contains("epoch") || !j.at("epoch").is_number_unsigned() || j.at("epoch") != connection.epoch) return reject("Controller attachment changed; refresh and retry.");
       if (action == "overrides" && active && connection.ready && j.contains("value")) {
         const auto next = ParseFingerOverrides(j.at("value"));
-        if (!next) return false;
+        if (!next) return reject("Invalid sensor overrides.");
         Persist(path, {id, {}, {}, FingerOverrideChange{OverridesFor(overrides, id), *next}}, sender);
         return true;
       } else if (action == "reset" && profiles.count(id)) {
         Persist(path, {id, profiles.at(id), {}}, sender);
         return true;
-      } else if (action == "start" && j.contains("workflow") && j.at("workflow").is_number_integer() &&
-                 j.at("workflow") == 2 && enabled && frame.Fresh(now) && source.SelectFingers(id, connection.epoch)) {
+      } else if (action == "start") {
+        if (!j.contains("workflow") || !j.at("workflow").is_number_integer() || j.at("workflow") != 2)
+          return reject("Driver and overlay calibration workflows do not match.");
+        if (!enabled) return reject("Experimental finger tracking is disabled.");
+        if (!frame.Fresh(now)) return reject("Free-hand skeleton frame is stale; retry with a live preview.");
+        if (!source.SelectFingers(id, connection.epoch)) return reject("Raw finger reports are unavailable; reconnect the controller.");
         serial = id;
         hold.ignoreTriggerTouch = OverridesFor(overrides, id).ignoreTriggerTouch;
         client = sender;
         renewed = clock;
-      } else return false;
+      } else return reject("Calibration action is not available.");
       ++generation;
       return true;
     }
-    if (client != sender || serial != id || clock < renewed || clock - renewed >= 3) return false;
+    if (client != sender || serial != id || clock < renewed || clock - renewed >= 3) return reject("Calibration session is busy or expired.");
     if (action == "cancel") {
       if (write.valid() && claimed->test_and_set()) return false;
       Cancel(source, profiles, &frame);

@@ -2705,21 +2705,29 @@ class Provider : public IServerTrackedDeviceProvider {
           PollFingers(now);
           auto device = devices_.find(*id);
           const bool writing = setup_.write.valid();
-          if (!replay_ && source_ && !profileError_ && device != devices_.end() && device->second->FingerAttached() &&
-              g_telemetry.Connected(c.client) &&
-              setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers, *source_, profilePath_, profiles_,
-                             device->second->fingerFrame, device->second->connection, device->second->Active(), overrides_)) {
+          if (replay_ || !source_) error = "Live finger source unavailable.";
+          else if (profileError_) error = "Cannot read index_fingers.json; restart after correcting it.";
+          else if (device == devices_.end() || !device->second->FingerAttached()) error = "Controller is not attached.";
+          else if (!g_telemetry.Connected(c.client)) error = "Overlay disconnected.";
+          else if (setup_.Command(j, c.client, now, SteadyNow(), g_experimentalFingers, *source_, profilePath_, profiles_,
+                             device->second->fingerFrame, device->second->connection, device->second->Active(), overrides_, &error)) {
             if (!writing && setup_.write.valid()) {
               fingerReply_ = std::move(reply);
               continue;
             }
             reply["ok"] = true;
           }
+          if (!reply["ok"].get<bool>() && j.value("action", "") == "start") {
+            if (error.empty()) error = "Calibration start rejected.";
+            Log(lh::LogLevel::Warn, "Finger calibration: " + error, *id);
+          }
         } else reply["ok"] = RunCommand(j, &error);
         if (!error.empty()) reply["error"] = error;
       } catch (const std::exception& e) {
         if (j.at("cmd") == "fingerCalibration") {
           if (setup_.client == c.client) CancelFingers();
+          reply["error"] = e.what();
+          Log(lh::LogLevel::Warn, std::string("Finger calibration command: ") + e.what());
         } else reply["error"] = e.what();
       }
       g_telemetry.Reply(c.client, reply.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));

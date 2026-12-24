@@ -300,7 +300,7 @@ void Ui::Poll(double now, bool hidden) {
           FingerInterrupted();
           continue;
         }
-        Toast(TR("Calibration failed. Check the connection and profile file."), true);
+        Toast(r.error.empty() ? TR("Calibration failed. Check the connection and profile file.") : r.error, true);
         if (!fingerGuide_.KeepAfterRejection(fingerAction_, now, HostClockSeconds())) fingerSerial_.clear();
       } else if (fingerAction_ == "start" || fingerAction_ == "retry") {
         ++fingerGeneration_;
