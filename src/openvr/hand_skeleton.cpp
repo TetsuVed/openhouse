@@ -291,7 +291,8 @@ void HandSkeleton::Update(const ControllerInput& in, double seconds) {
   const float dt = std::isfinite(seconds) ? float(std::clamp(seconds, 0.0, 0.25)) : 0.f;
   State& s = state_;
   auto finite = [](double v) { return std::isfinite(v) ? std::clamp(float(v), 0.f, 1.f) : 0.f; };
-  const float fingers[4] = {finite(in.fingerIndex), finite(in.fingerMiddle), finite(in.fingerRing), finite(in.fingerPinky)};
+  const float index = experimental_ && binaryIndex_ ? index_splay_estimation::BinaryIndexCurl(in) : finite(in.fingerIndex);
+  const float fingers[4] = {index, finite(in.fingerMiddle), finite(in.fingerRing), finite(in.fingerPinky)};
   static constexpr float kBias[4] = {0.5f, 0.25f, 0.3f, 0.3f};
   for (int f = 0; f < 4; ++f) {
     Spring(fingers[f], dt, 250, &s.curl[f], &s.curlV[f]);

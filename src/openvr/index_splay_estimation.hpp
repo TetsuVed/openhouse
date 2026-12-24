@@ -337,6 +337,10 @@ inline float IndexApproachReading(const ControllerInput& in, const FingerProfile
   return SafeUnit((double(raw) - profile->open[0]) * std::max(1., .81 / span));
 }
 
+inline float BinaryIndexCurl(const ControllerInput& in) {
+  return in.triggerTouch || in.triggerClick || SafeUnit(in.trigger) > .05f ? 1.f : 0.f;
+}
+
 class Solver {
  public:
   void ResetMapping() {
@@ -354,7 +358,7 @@ class Solver {
     float indexReading = hybrid ? IndexApproachReading(in, profile) : SafeUnit(in.fingerIndex);
     if(hybrid){
       if (triggerTouchOnly) {
-        raw[0] = in.triggerTouch || in.triggerClick || SafeUnit(in.trigger) > .05f ? 1.f : 0.f;
+        raw[0] = BinaryIndexCurl(in);
         indexReading = 0.f; // ignore the unreliable index proximity cue, not trigger travel/contact
       }
       if (transitionRemaining_ > 0.f) {
