@@ -212,7 +212,43 @@ static void Calibration() {
   assert(c.failedFinger == 1);
 }
 
+static void CalibratedSplayAndMappingTransitions() {
+  using lh::openvr::FingerProfile;
+  FingerProfile shifted{{.2,.15,.25,.3},{.45,.45,.5,.5},{.65,.65,.7,.75}};
+  assert(shifted.InvalidFinger() < 0);
+  auto in = lh::ControllerInput{};
+  in.fingerIndex = .2; in.fingerMiddle = .15; in.fingerRing = .25; in.fingerPinky = .3;
+  auto update = [&](Solver& solver, const FingerProfile* p, float dt=.005f) {
+    return solver.Update(in,dt,.4f,1.f,true,true,true,true,true,p);
+  };
+  Solver solver;
+  auto open = update(solver,&shifted);
+  assert(open.indexApproach == 0.f && open.splay[0] < -0.15f && open.splay[3] > .10f);
+  in.fingerIndex += .065;
+  auto near = update(solver,&shifted);
+  assert(near.indexApproach > .99f); // full cue by ~14% calibrated curl
+  in.fingerIndex = .2;
+  in.triggerTouch = true;
+  assert(update(solver,&shifted).indexApproach == 1.f);
+  in.triggerTouch = false;
+  in.fingerIndex = in.fingerMiddle = in.fingerRing = in.fingerPinky = .45;
+  Solver transition;
+  auto before = update(transition,nullptr);
+  FingerProfile narrow{{0,0,0,0},{.1,.1,.1,.1},{.2,.2,.2,.2}};
+  transition.ResetMapping();
+  auto after = update(transition,&narrow);
+  for (int f=0; f<4; ++f) assert(std::abs(after.curl[f]-before.curl[f]) < .05f);
+  for (int i=0; i<200; ++i) after=update(transition,&narrow);
+  for (float v : after.curl) assert(Near(v,1.f));
+  transition.ResetMapping();
+  before=after;
+  after=update(transition,nullptr);
+  for (int f=0; f<4; ++f) assert(std::abs(after.curl[f]-before.curl[f]) < .05f);
+  std::cout << "PASS: calibrated open-floor cue, early collapse, trigger contact, smooth mapping transitions\n";
+}
+
 int main() {
+  CalibratedSplayAndMappingTransitions();
   Calibration();
   DecodeAndFan(); std::cout<<"PASS: native 0x0700 parser -> Index decoder -> fan (synthetic Doorman-format reports)\n";
   RatioThumbAndIndex(); std::cout<<"PASS: ratio, continuous index, thumb distal targets and touch gating\n";

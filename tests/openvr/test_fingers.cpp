@@ -174,8 +174,8 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
         sample.thumbstickTouch = travel < .5;
         sample.trackpadTouch = !sample.thumbstickTouch;
         auto mapped = sample;
-        // The open index still cues approach below the default curl threshold.
-        mapped.fingerIndex = closed ? 1 : sample.fingerIndex;
+        // Both calibrated and default open hands have zero approach.
+        mapped.fingerIndex = closed ? 1 : 0;
         mapped.fingerMiddle = mapped.fingerRing = mapped.fingerPinky = closed ? 1 : 0;
         for (bool held : {true, false}) {
           auto a = hand.Evaluate(sample, held), b = stock.Evaluate(mapped, held);
@@ -188,18 +188,21 @@ TEST(Fingers, ProfileAndDisabledEquivalence) {
         }
       }
     }
+    in.trigger = in.gripForce = 0;
     hand.Update(in, .01);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(0), 0);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(1), 1);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(2), 0);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(3), .5);
-    EXPECT_EQ(hand.IndexApproach(), 1);
+    EXPECT_EQ(hand.IndexApproach(), 0);
     in.fingerIndex = .8;
     hand.SetProfile(profile, true);  // reconnect with the same mapping
     hand.Update(in, .01);
     EXPECT_FLOAT_EQ(hand.FilteredCurl(0), 1);
     hand.SetProfile({});
     hand.Update(in, .01);
+    EXPECT_GT(hand.FilteredCurl(1), .8); // no one-frame mapping snap
+    for (int i = 0; i < 100; ++i) hand.Update(in, .01);
     EXPECT_LT(hand.FilteredCurl(1), .8);
   }
 }
@@ -223,8 +226,8 @@ TEST(Fingers, CalibratedIndexApproachAndTipSpacing) {
       input.fingerIndex = raw;
       for (int k = 0; k < 40; ++k) hand.Update(input, .25);
       EXPECT_NEAR(hand.FilteredCurl(0), curl, 1e-5);
-      if (raw <= .012) { EXPECT_EQ(hand.IndexApproach(), 0); }
-      if (raw >= .115) { EXPECT_EQ(hand.IndexApproach(), 1); }
+      if (raw <= .012 * .20 / .81) { EXPECT_EQ(hand.IndexApproach(), 0); }
+      if (raw >= .115 * .20 / .81) { EXPECT_EQ(hand.IndexApproach(), 1); }
       for (bool held : {false, true}) {
         SCOPED_TRACE(held);
         HandSkeleton::Joints joints;
@@ -564,12 +567,12 @@ TEST(Fingers, PreviewChangesTheSubmittedHandAndCancelRestoresTheSavedMapping) {
     frame.Apply(hand, source.Fingers("A").ready);
     lh::ControllerInput in;
     in.fingerIndex = .4;
-    hand.Update(in, .01);
+    for (int i = 0; i < 150; ++i) hand.Update(in, .01);
     HandSkeleton::Joints joints{};
     hand.Current(false, frame.wantJoints ? &joints : nullptr);
     frame.Submit(1, frame.wantJoints, true);
     EXPECT_FALSE(frame.wantJoints);
-    EXPECT_FLOAT_EQ(hand.FilteredCurl(0), expected);
+    EXPECT_NEAR(hand.FilteredCurl(0), expected, 1e-5);
     return joints[9];  // Free-hand index tip.
   };
   frame.wantJoints = true;
