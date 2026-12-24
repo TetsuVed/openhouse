@@ -658,9 +658,7 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
     fingerFrame.wantJoints = true;
     if (fingerFrame.time < 0 || now < fingerFrame.time) return;
     status["frame"] = {{"sequence", fingerFrame.sequence}, {"age", now - fingerFrame.time}, {"mode", fingerMode_},
-                       {"joints", joints_}, {"curl", fingerCurl_}, {"splay", fingerSplay_},
-                       {"sensors", {{"proximity", fingerRaw_}, {"pressure", fingerPressure_},
-                                    {"touch", fingerTouch_}, {"effectiveTouch", fingerEffectiveTouch_}}}};
+                       {"joints", joints_}, {"curl", fingerCurl_}, {"splay", fingerSplay_}};
   }
 
   // Tracked devices: called from the driver thread with the latest liblh data.
@@ -1250,22 +1248,7 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
     const bool experimental = info_.controllerType == lh::ControllerType::Index && g_experimentalFingers;
     lh::ControllerInput in = update ? connection.SkeletonInput(*update, skeletonInput_, experimental) : skeletonInput_;
     const auto overrides = EffectiveFingerOverrides();
-    // Godzilla's raw/output comparison, using the existing preview capture only.
-    // No additional controller requests or per-frame allocations.
-    const bool diagnostic = fingerFrame.wantJoints && connection.ready;
-    auto touchMask = [](const lh::ControllerInput& raw) -> unsigned {
-      return (raw.triggerTouch ? 1u : 0u) | (raw.thumbstickTouch ? 2u : 0u) |
-             (raw.trackpadTouch ? 4u : 0u) | (raw.aTouch ? 8u : 0u) |
-             (raw.bTouch ? 16u : 0u) | (raw.systemTouch ? 32u : 0u);
-    };
-    if (diagnostic) {
-      using lh::openvr::index_splay_estimation::SafeUnit;
-      fingerRaw_ = {SafeUnit(in.fingerIndex), SafeUnit(in.fingerMiddle), SafeUnit(in.fingerRing), SafeUnit(in.fingerPinky)};
-      fingerPressure_ = {SafeUnit(in.trigger), SafeUnit(in.gripForce), SafeUnit(in.trackpadForce)};
-      fingerTouch_ = touchMask(in);
-    }
     overrides.ApplyTouches(in);
-    if (diagnostic) fingerEffectiveTouch_ = touchMask(in);
     // A wand's buttons as the fingers they stand for: trigger -> index, grip -> the other three.
     if (info_.controllerType == lh::ControllerType::ViveWand) {
       in.fingerIndex = float(in.trigger);
@@ -1434,9 +1417,7 @@ class Device : public ITrackedDeviceServerDriver, private lh::openvr::Controller
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
   const char* fingerMode_ = "disabled";
   lh::openvr::HandSkeleton::Joints joints_{};
-  std::array<float, 4> fingerCurl_{}, fingerSplay_{}, fingerRaw_{};
-  std::array<float, 3> fingerPressure_{};
-  unsigned fingerTouch_ = 0, fingerEffectiveTouch_ = 0;
+  std::array<float, 4> fingerCurl_{}, fingerSplay_{};
   lh::openvr::HandSkeleton skeleton_;
   VRInputComponentHandle_t skeletonHandle_ = 0;
   // A wand with no hand yet: the other hand's skeleton too (SteamVR uses the one for the hand it takes).

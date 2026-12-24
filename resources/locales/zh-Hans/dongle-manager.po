@@ -607,6 +607,10 @@ msgstr "每个设备都需要重新配对"
 msgid "%d of %d paired"
 msgstr "已配对 %d / %d"
 
+#: apps/doorman-dongle-manager/ui.cpp:1161
+msgid "On"
+msgstr "已点亮"
+
 #: apps/doorman-dongle-manager/ui.cpp:1197
 msgid "Spare"
 msgstr "备用"

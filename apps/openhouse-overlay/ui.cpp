@@ -2813,35 +2813,6 @@ void Ui::FingerTracking() {
           if (!old && fingerReset_.Matches(hand.serial, f, connection) && hand.serial == d.serial) resetValid = true;
           ImGui::EndDisabled();
         }
-        // Read-only comparison uses the same captured free-hand frame as the preview.
-        if (f.sensors && ImGui::TreeNode(TR("Sensor diagnostics"))) {
-          if (old) ImGui::TextDisabled("%s", TR("Stale preview"));
-          else {
-            const char* names[] = {TR("Index"), TR("Middle"), TR("Ring"), TR("Little")};
-            ImGui::TextWrapped("%s", TR("Raw proximity / corrected curl"));
-            if (ImGui::BeginTable("sensorComparison", 3)) {
-              for (int i = 0; i < 4; ++i) {
-                ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
-                ImGui::TableNextColumn(); ImGui::ProgressBar(f.sensors->proximity[i], {-1, 0});
-                ImGui::TableNextColumn(); ImGui::ProgressBar(f.curl[i], {-1, 0});
-              }
-              ImGui::EndTable();
-            }
-            const char* pressureNames[] = {TR("Trigger"), TR("Grip"), TR("Trackpad")};
-            for (int i = 0; i < 3; ++i) {
-              ImGui::Text("%s: %.0f%%", pressureNames[i], f.sensors->pressure[i] * 100.f);
-            }
-            const char* touchNames[] = {TR("Trigger"), TR("Thumbstick"), TR("Trackpad"), "A", "B", TR("System")};
-            ImGui::TextWrapped("%s", TR("Raw touch / effective touch"));
-            for (int i = 0; i < 6; ++i) {
-              const unsigned bit = 1u << i;
-              ImGui::Text("%s: %s / %s", touchNames[i],
-                  (f.sensors->touch & bit) ? TR("On") : TR("Off"),
-                  (f.sensors->effectiveTouch & bit) ? TR("On") : TR("Off"));
-            }
-          }
-          ImGui::TreePop();
-        }
         // The driver publishes this field only when it supports sensor overrides.
         if (f.sensorOverrides && ImGui::TreeNode(TR("Advanced sensor overrides"))) {
           auto& draft = hand.overrideDraft;
@@ -2942,6 +2913,9 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
     const char* reason = f.error == "trigger" ? TR("Fully press and release the trigger before retrying.") :
                          f.error == "grip" ? TR("Squeeze less.") :
                          f.error == "range" ? TR("Check the strap and restart for more range.") :
+                         f.error == "reference" ? TR("Finger drumming showed more range. Start over and measure the reference poses again.") :
+                         f.error == "openReference" ? TR("The index opened farther during verification. Retry the open reference.") :
+                         f.error == "repeatCycle" ? TR("Repeat the highlighted cycle; the other cycle is kept.") :
                          f.error == "unstable" ? TR("Hold still.") :
                          f.error == "curl" ? TR("Curl the highlighted finger farther.") :
                          f.error == "wholeHand" ? TR("Relax your hand and try the highlighted finger, not a full fist.") :

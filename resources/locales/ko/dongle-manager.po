@@ -615,6 +615,10 @@ msgstr "모든 기기를 다시 페어링해야 합니다"
 msgid "%d of %d paired"
 msgstr "%d / %d 페어링됨"
 
+#: apps/doorman-dongle-manager/ui.cpp:1161
+msgid "On"
+msgstr "켜짐"
+
 #: apps/doorman-dongle-manager/ui.cpp:1197
 msgid "Spare"
 msgstr "예비"

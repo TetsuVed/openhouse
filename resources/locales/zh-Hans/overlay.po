@@ -488,7 +488,7 @@ msgid "Clear name"
 msgstr "清除名称"
 
 #: apps/openhouse-overlay/ui.cpp:865
-#: apps/openhouse-overlay/ui.cpp:2977
+#: apps/openhouse-overlay/ui.cpp:2951
 msgid "Save"
 msgstr "保存"
 
@@ -1770,7 +1770,6 @@ msgid "Skeleton unavailable"
 msgstr "骨骼不可用"
 
 #: apps/openhouse-overlay/ui.cpp:2788
-#: apps/openhouse-overlay/ui.cpp:2818
 msgid "Stale preview"
 msgstr "预览已过期"
 
@@ -1807,222 +1806,196 @@ msgid "Reset"
 msgstr "重置"
 
 #: apps/openhouse-overlay/ui.cpp:2817
-msgid "Sensor diagnostics"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2820
-#: apps/openhouse-overlay/ui.cpp:2916
-msgid "Index"
-msgstr "食指"
-
-#: apps/openhouse-overlay/ui.cpp:2820
-#: apps/openhouse-overlay/ui.cpp:2916
-msgid "Middle"
-msgstr "中指"
-
-#: apps/openhouse-overlay/ui.cpp:2820
-#: apps/openhouse-overlay/ui.cpp:2916
-msgid "Ring"
-msgstr "无名指"
-
-#: apps/openhouse-overlay/ui.cpp:2820
-#: apps/openhouse-overlay/ui.cpp:2916
-msgid "Little"
-msgstr "小指"
-
-#: apps/openhouse-overlay/ui.cpp:2821
-msgid "Raw proximity / corrected curl"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2830
-#: apps/openhouse-overlay/ui.cpp:2834
-msgid "Trigger"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2830
-msgid "Grip"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2830
-#: apps/openhouse-overlay/ui.cpp:2834
-msgid "Trackpad"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2834
-msgid "Thumbstick"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2834
-msgid "System"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2835
-msgid "Raw touch / effective touch"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:2846
 msgid "Advanced sensor overrides"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2848
+#: apps/openhouse-overlay/ui.cpp:2819
 msgid "Only active with experimental tracking. Use for faulty sensors; leave off normally."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2850
+#: apps/openhouse-overlay/ui.cpp:2821
 msgid "Ignore index proximity"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2852
+#: apps/openhouse-overlay/ui.cpp:2823
 msgid "Index curl becomes binary. Trigger touch or pull replaces proximity-based spread."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2853
+#: apps/openhouse-overlay/ui.cpp:2824
 msgid "Ignore trigger touch"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2854
+#: apps/openhouse-overlay/ui.cpp:2825
 msgid "Ignore thumbstick touch"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2855
+#: apps/openhouse-overlay/ui.cpp:2826
 msgid "Ignore trackpad touch"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2856
+#: apps/openhouse-overlay/ui.cpp:2827
 msgid "Touch overrides affect touch actions and the hand pose. Clicks and analog inputs stay unchanged."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2858
+#: apps/openhouse-overlay/ui.cpp:2829
 msgid "Custom thumb pose deadzone"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2859
+#: apps/openhouse-overlay/ui.cpp:2830
 msgid "Thumb pose deadzone"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2860
+#: apps/openhouse-overlay/ui.cpp:2831
 msgid "Restore defaults"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2862
+#: apps/openhouse-overlay/ui.cpp:2833
 msgid "Apply sensor overrides"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2865
+#: apps/openhouse-overlay/ui.cpp:2836
 msgid "Sensor overrides saved"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2888
+#: apps/openhouse-overlay/ui.cpp:2859
 msgid "Reset calibration?"
 msgstr "重置校准？"
 
-#: apps/openhouse-overlay/ui.cpp:2890
+#: apps/openhouse-overlay/ui.cpp:2861
 #, c-format
 msgid "Reset %s?"
 msgstr "重置 %s？"
 
-#: apps/openhouse-overlay/ui.cpp:2900
+#: apps/openhouse-overlay/ui.cpp:2871
 msgid "Calibration interrupted"
 msgstr "校准中断"
 
-#: apps/openhouse-overlay/ui.cpp:2918
+#: apps/openhouse-overlay/ui.cpp:2887
+msgid "Index"
+msgstr "食指"
+
+#: apps/openhouse-overlay/ui.cpp:2887
+msgid "Middle"
+msgstr "中指"
+
+#: apps/openhouse-overlay/ui.cpp:2887
+msgid "Ring"
+msgstr "无名指"
+
+#: apps/openhouse-overlay/ui.cpp:2887
+msgid "Little"
+msgstr "小指"
+
+#: apps/openhouse-overlay/ui.cpp:2889
 msgid "1. Fit the strap, drum your fingers, then rest naturally."
 msgstr "1. 调整绑带，依次轻敲各指，然后自然握住控制器。"
 
-#: apps/openhouse-overlay/ui.cpp:2919
+#: apps/openhouse-overlay/ui.cpp:2890
 msgid "2. Close gently without pulling the trigger or squeezing."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2920
+#: apps/openhouse-overlay/ui.cpp:2891
 msgid "3. Relax your hand open. Lift all fingers off the grip and trigger."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2922
+#: apps/openhouse-overlay/ui.cpp:2893
 msgid "Relax your hand open. Let neighboring fingers move naturally."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2923
+#: apps/openhouse-overlay/ui.cpp:2894
 msgid "Cycle"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2924
+#: apps/openhouse-overlay/ui.cpp:2895
 #, c-format
 msgid "4. Curl and hold: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2924
+#: apps/openhouse-overlay/ui.cpp:2895
 #, c-format
 msgid "4. Extend and relax: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2926
+#: apps/openhouse-overlay/ui.cpp:2897
 msgid "5. Preview active in games. Test your hand before saving."
 msgstr "5. 游戏中已启用预览。保存前请试着活动手指。"
 
-#: apps/openhouse-overlay/ui.cpp:2927
+#: apps/openhouse-overlay/ui.cpp:2898
 msgid "5. Preview this calibration in games before saving."
 msgstr "5. 保存前请在游戏中预览校准效果。"
 
-#: apps/openhouse-overlay/ui.cpp:2928
+#: apps/openhouse-overlay/ui.cpp:2899
 msgid "Raw proximity"
 msgstr "原始接近度"
 
-#: apps/openhouse-overlay/ui.cpp:2942
+#: apps/openhouse-overlay/ui.cpp:2913
 msgid "Fully press and release the trigger before retrying."
 msgstr "请完全按下并松开扳机，然后重试。"
 
-#: apps/openhouse-overlay/ui.cpp:2943
+#: apps/openhouse-overlay/ui.cpp:2914
 msgid "Squeeze less."
 msgstr "请减小握力。"
 
-#: apps/openhouse-overlay/ui.cpp:2944
+#: apps/openhouse-overlay/ui.cpp:2915
 msgid "Check the strap and restart for more range."
 msgstr "请检查绑带，增大活动范围后重新开始。"
 
-#: apps/openhouse-overlay/ui.cpp:2945
+#: apps/openhouse-overlay/ui.cpp:2916
+msgid "Finger drumming showed more range. Start over and measure the reference poses again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2917
+msgid "The index opened farther during verification. Retry the open reference."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2918
+msgid "Repeat the highlighted cycle; the other cycle is kept."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2919
 msgid "Hold still."
 msgstr "请保持不动。"
 
-#: apps/openhouse-overlay/ui.cpp:2946
+#: apps/openhouse-overlay/ui.cpp:2920
 msgid "Curl the highlighted finger farther."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2947
+#: apps/openhouse-overlay/ui.cpp:2921
 msgid "Relax your hand and try the highlighted finger, not a full fist."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2948
+#: apps/openhouse-overlay/ui.cpp:2922
 msgid "Relax the highlighted finger before curling."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2949
+#: apps/openhouse-overlay/ui.cpp:2923
 msgid "Extend the highlighted finger and relax."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2950
+#: apps/openhouse-overlay/ui.cpp:2924
 msgid "Too few readings. Move away, approach again and hold."
 msgstr "读数不足。请先移开，再靠近并保持不动。"
 
-#: apps/openhouse-overlay/ui.cpp:2953
+#: apps/openhouse-overlay/ui.cpp:2927
 #, c-format
 msgid "Collecting sensor readings: %d"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2956
+#: apps/openhouse-overlay/ui.cpp:2930
 #, c-format
 msgid "Hold in %d s"
 msgstr "%d 秒后保持不动"
 
-#: apps/openhouse-overlay/ui.cpp:2964
+#: apps/openhouse-overlay/ui.cpp:2938
 #, c-format
 msgid "Also moved:%s. Continue if this feels natural."
 msgstr "同时移动的手指：%s。如果感觉自然，请继续。"
 
-#: apps/openhouse-overlay/ui.cpp:2969
+#: apps/openhouse-overlay/ui.cpp:2943
 msgid "Start over"
 msgstr "重新开始"
 
-#: apps/openhouse-overlay/ui.cpp:2977
+#: apps/openhouse-overlay/ui.cpp:2951
 msgid "Preview"
 msgstr "预览"
 
