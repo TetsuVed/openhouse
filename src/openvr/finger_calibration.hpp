@@ -30,7 +30,7 @@ struct FingerProfile {
   }
 };
 
-// Steps 0..2 measure rest, open, closed. Each natural curl from an open hand
+// Steps 0..2 measure rest, closed, open (in that order). Each natural curl from an open hand
 // is followed by an extension/return hold. Neighbor motion is not a failure.
 struct FingerCalibration {
   static constexpr int kVerified = 11;
@@ -80,7 +80,7 @@ struct FingerCalibration {
     else if (r.triggerUnknown || !UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
     else if (r.sequence) {
       // Only A1 reports refresh trigger touch and grip force.
-      if (step == 1 && r.triggerTouch && !ignoreTriggerTouch) Reject("trigger");
+      if (step == 2 && r.triggerTouch && !ignoreTriggerTouch) Reject("trigger");
       else if (!UnitReading(r.grip) || r.grip > .35) Reject("grip");
       else if (!haveRaw || count == samples.size()) Reject("invalid");
       else {
@@ -105,15 +105,18 @@ struct FingerCalibration {
       std::sort(values.begin(), values.begin() + count);
       median[i] = percentile(.5);
       variation[i] = percentile(.9) - percentile(.1);
-      if (variation[i] > .060000001) return Reject("unstable", i);
+      // Endpoint measurements need all channels stable. During verification,
+      // only the highlighted finger must be stable; adjacent fingers may move.
+      if (variation[i] > .060000001 && (step < 3 || i == (step-3)/2))
+        return Reject("unstable", i);
     }
     if (step < 3) {
       auto next = widths;
       for (int i = 0; i < 4; ++i) next[i] = std::max(next[i], variation[i]);
       if (step == 0) candidate.rest = median;
-      if (step == 1) candidate.open = median;
+      if (step == 1) candidate.closed = median;
       if (step == 2) {
-        candidate.closed = median;
+        candidate.open = median;
         int bad = candidate.InvalidFinger(next);
         if (bad >= 0) return Reject("range", bad);
         initial = candidate.Targets(candidate.open);
@@ -140,7 +143,7 @@ struct FingerCalibration {
         neighbours |= moved;
         peak = curl[finger];
       } else {
-        if (peak - curl[finger] < .25f - 1e-6f || curl[finger] > initial[finger] + .20f + 1e-6f)
+        if (peak - curl[finger] < .25f - 1e-6f || curl[finger] > std::min(.30f, initial[finger] + .20f) + 1e-6f)
           return Reject("return", finger);
         // Relax the next finger before measuring its curl. The others need not be still.
         if (finger < 3 && curl[finger+1] > .30f + 1e-6f) return Reject("open", finger+1);

@@ -96,8 +96,8 @@ They're saved to `settings.json` and apply while you play.
 Under **Settings → Index controllers**, open **Finger Tracking** and enable experimental tracking. The hands show the free-hand skeleton sent to SteamVR. Games may adapt that pose to their avatars. The controller senses how close your fingers are. Sideways spread is an estimate.
 
 1. Check the hand and serial. Choose **Calibrate** or **Recalibrate**. Use the other controller or a keyboard for the controls. Fit the strap securely, tap each finger in turn, then hold naturally.
-2. Follow the countdowns. Open your hand with the strap supporting the controller. Lift all four fingers clear of the grip and trigger.
-3. Wrap your fingers lightly around the controller. Avoid pulling the trigger or squeezing. The four meters show raw proximity. Rest helps check the fit and does not force a half-closed pose.
+2. Wrap your fingers lightly around the controller. Avoid pulling the trigger or squeezing. The four meters show raw proximity. Rest helps check the fit and does not force a half-closed pose.
+3. Open and relax your hand with the strap supporting the controller. Lift all four fingers clear of the grip and trigger. This measured open hold is the starting position for finger verification.
 4. Relax your hand open, curl the highlighted finger naturally, then extend it and relax again. The guide verifies movement of that finger and its return, not perfect isolation. Neighbouring fingers can move naturally; a whole-fist curl does not identify a single finger.
 5. Select **Preview** to try the mapping. Compatible games see this temporary change. **Save** stores it for this controller. **Cancel**, leaving the page, losing the connection or turning tracking off restores the last saved mapping. **Start over** discards the draft. **Reset** removes only the confirmed controller's saved profile.
 
