@@ -114,7 +114,7 @@ class Ui {
     viewer::FingerState::Joints from{}, to{};
   } hands_[2];
   bool fingerPage_ = false;
-  bool touchMapEnabled_ = false;
+  bool touchMapEnabled_ = false, touchMapVisible_ = false;
   int touchMapSide_ = 0;
   std::string touchMapSerial_;
   std::shared_ptr<lh::TouchMapSample> touchMap_;
@@ -122,7 +122,7 @@ class Ui {
   double touchMapNext_ = 0, touchMapReceived_ = 0;
   void StopTouchMap();
   void PollTouchMap(bool hidden);
-  void DrawTouchMap();
+  void DrawTouchMap(int side);
   std::string fingerSerial_, fingerAction_;
   uint64_t fingerGeneration_ = 0, fingerEpoch_ = 0, fingerPending_ = 0;
   viewer::FingerGuide fingerGuide_;
