@@ -377,10 +377,35 @@ TEST(Fingers, VerifyNaturalCurlsAndRejectTriggerOnlyChanges) {
   EXPECT_STREQ(c.error, "grip");
 }
 
+TEST(Fingers, NaturalNeighborMotionDuringVerificationIsNotAnUnstableHold) {
+  FingerCalibration c{};
+  c.candidate = profile;
+  c.step = 7; // ring curl from open
+  lh::runtime::FingerReport r{};
+  auto capture = [&](bool unstableRing) {
+    c.Begin(r.time);
+    for (int i = 0; i < 5; ++i) {
+      r.time = c.start + .3 + .125*i;
+      ++r.sequence;
+      r.proximity = {.1, i%2 ? .4 : .7, unstableRing && i%2 ? .5 : .8, i%2 ? .5 : .9};
+      ASSERT_TRUE(c.Receive(r));
+    }
+  };
+  capture(true);
+  EXPECT_EQ(c.step, 7);
+  EXPECT_STREQ(c.error,"unstable");
+  EXPECT_EQ(c.failedFinger, 2);
+  capture(false);
+  EXPECT_EQ(c.step, 8);
+  EXPECT_NE(c.neighbours, 0u);
+}
+
 TEST(Fingers, ButtonAfterSettlingDoesNotRecheckCachedA1) {
   for (bool touch : {false, true}) {
     FingerCalibration c{};
-    c.step = 1;
+    c.step = 2;
+    c.candidate.closed.fill(.8);
+    c.candidate.rest.fill(.2);
     c.Begin(0);
     lh::runtime::FingerReport r{};
     r.time = .28;
@@ -400,9 +425,11 @@ TEST(Fingers, ButtonAfterSettlingDoesNotRecheckCachedA1) {
       ASSERT_TRUE(c.Receive(good));
     }
     EXPECT_EQ(c.count, 5u);
-    EXPECT_EQ(c.step, 2);
+    EXPECT_EQ(c.step, 3);
 
-    c.step = 1;
+    c.step = 2;
+    c.candidate.closed.fill(.8);
+    c.candidate.rest.fill(.2);
     c.Begin(1);
     r.time = 1.31;
     r.sequence = 7;
@@ -706,7 +733,7 @@ TEST(Fingers, CaptureThroughSaveAndReset) {
     ASSERT_EQ(setup.hold.step, step);
     ASSERT_TRUE(command("keepAlive"));
     ASSERT_TRUE(command("capture"));
-    r.proximity = step == 0 ? profile.rest : step == 2 ? profile.closed : profile.open;
+    r.proximity = step == 0 ? profile.rest : step == 1 ? profile.closed : profile.open;
     if (step >= 3 && step % 2) r.proximity[(step-3)/2] = profile.closed[(step-3)/2];
     for (int i = 0; i < 6; ++i) {
       r.time += .2;

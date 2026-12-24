@@ -2886,8 +2886,8 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   const char* names[] = {TR("Index"), TR("Middle"), TR("Ring"), TR("Little")};
   ImGui::SeparatorText(fingerSerial_.c_str());
   if (f.step == 0) ImGui::TextWrapped("%s", TR("1. Fit the strap, drum your fingers, then rest naturally."));
-  else if (f.step == 1) ImGui::TextWrapped("%s", TR("2. Open your hand. Lift all fingers off the grip and trigger."));
-  else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Close gently without pulling the trigger or squeezing."));
+  else if (f.step == 1) ImGui::TextWrapped("%s", TR("2. Close gently without pulling the trigger or squeezing."));
+  else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Relax your hand open. Lift all fingers off the grip and trigger."));
   else if (f.step < 11) {
     ImGui::TextWrapped("%s", TR("Relax your hand open. Let neighboring fingers move naturally."));
     ImGui::TextColored(kAccent, f.step % 2 ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[(f.step-3)/2]);
