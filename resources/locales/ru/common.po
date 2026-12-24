@@ -449,7 +449,7 @@ msgstr "Управление базовыми станциями"
 msgid "Repeaters"
 msgstr "Ретрансляторы"
 
-#: apps/openhouse-overlay/ui.cpp:2941
+#: apps/openhouse-overlay/ui.cpp:2942
 #: apps/openhouse-updater/ui.cpp:1075
 msgid "Retry"
 msgstr "Повторить"

@@ -446,7 +446,7 @@ msgstr ""
 msgid "Repeaters"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2941
+#: apps/openhouse-overlay/ui.cpp:2942
 #: apps/openhouse-updater/ui.cpp:1075
 msgid "Retry"
 msgstr ""
