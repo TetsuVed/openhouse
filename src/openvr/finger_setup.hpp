@@ -95,7 +95,8 @@ struct FingerSetup {
 
   bool Command(const json& j, uint64_t sender, double now, double clock, bool enabled,
                runtime::FingerSource& source, const std::filesystem::path& path, const FingerProfiles& profiles,
-               FingerFrame& frame, const runtime::FingerConnection& connection, bool active) {
+               FingerFrame& frame, const runtime::FingerConnection& connection, bool active,
+               const FingerOverridesBySerial& overrides = {}) {
     const auto* name = CommandSerial(j);
     if (!name || name->empty() || !j.contains("generation") || !j.at("generation").is_number_unsigned() ||
         j.at("generation") != generation || !j.contains("action")) return false;
@@ -105,11 +106,17 @@ struct FingerSetup {
         !connection.attached || source.Fingers(id) != connection) return false;
     if (!client) {
       if (!j.contains("epoch") || !j.at("epoch").is_number_unsigned() || j.at("epoch") != connection.epoch) return false;
-      if (action == "reset" && profiles.count(id)) {
+      if (action == "overrides" && active && connection.ready && j.contains("value")) {
+        const auto next = ParseFingerOverrides(j.at("value"));
+        if (!next) return false;
+        Persist(path, {id, {}, {}, FingerOverrideChange{OverridesFor(overrides, id), *next}}, sender);
+        return true;
+      } else if (action == "reset" && profiles.count(id)) {
         Persist(path, {id, profiles.at(id), {}}, sender);
         return true;
       } else if (action == "start" && enabled && frame.Fresh(now) && source.SelectFingers(id, connection.epoch)) {
         serial = id;
+        hold.ignoreTriggerTouch = OverridesFor(overrides, id).ignoreTriggerTouch;
         client = sender;
         renewed = clock;
       } else return false;
@@ -128,6 +135,7 @@ struct FingerSetup {
     // A hold can finish while Start over is in flight. It still targets the same draft.
     if (action == "retry" && (j.at("step") == hold.step || (hold.step && j.at("step") == hold.step - 1))) {
       Discard(profiles, &frame);
+      hold.ignoreTriggerTouch = OverridesFor(overrides, id).ignoreTriggerTouch;
       renewed = clock;
     } else if (j.at("step") != hold.step) return false;
     else if (action == "capture" && !hold.measuring && hold.step < hold.kVerified) {

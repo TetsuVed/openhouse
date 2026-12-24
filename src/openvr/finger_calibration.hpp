@@ -41,7 +41,7 @@ struct FingerCalibration {
   int step = 0, failedFinger = -1;
   unsigned neighbours = 0;
   const char* error = "";
-  bool measuring = false, haveRaw = false, preview = false;
+  bool measuring = false, haveRaw = false, preview = false, ignoreTriggerTouch = false;
   size_t count = 0;
   double start = 0, first = 0, last = 0, rawTime = 0;
   uint64_t sequence = 0;
@@ -80,7 +80,7 @@ struct FingerCalibration {
     else if (r.triggerUnknown || !UnitReading(r.trigger) || r.trigger > .05 || r.click) Reject("trigger");
     else if (r.sequence) {
       // Only A1 reports refresh trigger touch and grip force.
-      if (step == 1 && r.triggerTouch) Reject("trigger");
+      if (step == 1 && r.triggerTouch && !ignoreTriggerTouch) Reject("trigger");
       else if (!UnitReading(r.grip) || r.grip > .35) Reject("grip");
       else if (!haveRaw || count == samples.size()) Reject("invalid");
       else {

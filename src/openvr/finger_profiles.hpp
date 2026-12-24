@@ -7,6 +7,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "finger_calibration.hpp"
+#include "finger_overrides_json.hpp"
 #include "platform/platform.hpp"
 
 namespace lh::openvr {
@@ -50,15 +51,24 @@ inline std::optional<FingerProfile> ProfileFor(const FingerProfiles& profiles, c
   return {};
 }
 
+using FingerOverridesBySerial = std::map<std::string, FingerOverrides>;
+inline FingerOverrides OverridesFor(const FingerOverridesBySerial& overrides, const std::string& id) {
+  if (auto it = overrides.find(id); it != overrides.end()) return it->second;
+  return {};
+}
+struct FingerOverrideChange { FingerOverrides expected, value; };
+
 struct FingerEdit {
   std::string serial;
   std::optional<FingerProfile> expected, save;
+  std::optional<FingerOverrideChange> overrideChange{};
 };
 
 // A conflict returns the latest snapshot for the driver to reconcile without writing.
 struct FingerSnapshot {
   FingerProfiles profiles;
   bool committed = false;
+  FingerOverridesBySerial overrides;
 };
 
 inline FingerSnapshot ReadFingerProfiles(const std::filesystem::path& path, const FingerEdit* edit = nullptr,
@@ -97,9 +107,31 @@ inline FingerSnapshot ReadFingerProfiles(const std::filesystem::path& path, cons
       if (id.empty() || p.InvalidFinger() >= 0) throw std::runtime_error("invalid finger profile");
       profiles.emplace(id, p);
     }
+    if (file.contains("sensorOverrides")) {
+      const auto& entries = file.at("sensorOverrides");
+      if (!entries.is_object()) throw std::runtime_error("invalid sensor override map");
+      for (const auto& [id, entry] : entries.items()) {
+        auto o = ParseFingerOverrides(entry);
+        if (id.empty() || !o) throw std::runtime_error("invalid sensor overrides");
+        if (!o->Default()) result.overrides.emplace(id, *o);
+      }
+    }
     if (!edit) return false;
-    const auto& [serial, expected, save] = *edit;
+    const auto& [serial, expected, save, change] = *edit;
     if (serial.empty()) throw std::runtime_error("missing serial");
+    if (change) {
+      if (OverridesFor(result.overrides, serial) != change->expected) return false;
+      if (!change->value.Valid()) throw std::runtime_error("invalid sensor overrides");
+      if (!file.contains("sensorOverrides")) file["sensorOverrides"] = json::object();
+      if (change->value.Default()) {
+        file["sensorOverrides"].erase(serial);
+        result.overrides.erase(serial);
+      } else {
+        file["sensorOverrides"][serial] = FingerOverridesJson(change->value);
+        result.overrides[serial] = change->value;
+      }
+      return true;
+    }
     if (ProfileFor(profiles, serial) != expected) return false;
     if (save) {
       if (save->InvalidFinger() >= 0) throw std::runtime_error("invalid finger profile");

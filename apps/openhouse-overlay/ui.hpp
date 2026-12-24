@@ -108,6 +108,7 @@ class Ui {
     std::string serial;
     uint64_t sequence = 0, generation = 0, epoch = 0, connection = 0;
     bool preview = false;
+    lh::openvr::FingerOverrides overrideDraft;
     double received = 0;
     viewer::FingerState::Joints from{}, to{};
   } hands_[2];

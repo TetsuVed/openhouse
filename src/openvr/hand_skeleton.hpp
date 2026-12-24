@@ -56,6 +56,10 @@ class HandSkeleton {
     else if (profile != profile_) state_.splayEstimationSolver.ResetMapping();
     profile_ = profile;
   }
+  void SetBinaryIndex(bool on) {
+    if (on != binaryIndex_) state_.splayEstimationSolver.ResetMapping();
+    binaryIndex_ = on;
+  }
   bool Personalized() const { return experimental_ && profile_.has_value(); }
   bool Experimental() const { return experimental_; }
   // How far the fingers fan out, 1 by default (0 none, up to 2).
@@ -108,7 +112,7 @@ class HandSkeleton {
   void ExperimentalFingers(Bones& out, bool withController) const;
   void ExperimentalThumb(Bones& out, bool withController) const;
   std::optional<FingerProfile> profile_;
-  bool experimental_ = false;
+  bool experimental_ = false, binaryIndex_ = false;
   float splayScale_ = 1;
   bool rigOk_ = false;
   // Each finger's splay axis, in the metacarpal parent frame (positive turns it toward the pinky side).

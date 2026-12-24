@@ -82,6 +82,68 @@ TEST(Fingers, Persistence) {
   fs::remove_all(dir);
 }
 
+TEST(Fingers, SensorOverridesAreOptionalAndIndependent) {
+  namespace fs = std::filesystem;
+  const auto dir = fs::temp_directory_path() / ("lh-overrides-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  const auto path = dir / "index_fingers.json";
+  FingerEdit cal{"A", {}, profile};
+  ASSERT_TRUE(ReadFingerProfiles(path, &cal).committed);
+  FingerOverrides rescue{true,true,true,true,.2f};
+  FingerEdit overrideA{"A", {}, {}, FingerOverrideChange{{},rescue}};
+  FingerEdit overrideB{"B", {}, {}, FingerOverrideChange{{},rescue}};
+  ASSERT_TRUE(ReadFingerProfiles(path, &overrideA).committed);
+  ASSERT_TRUE(ReadFingerProfiles(path, &overrideB).committed); // no calibration required
+  auto loaded = ReadFingerProfiles(path);
+  EXPECT_EQ(loaded.profiles.at("A"), profile);
+  EXPECT_EQ(loaded.overrides.at("A"), rescue);
+  EXPECT_EQ(loaded.overrides.at("B"), rescue);
+  EXPECT_FALSE(ReadFingerProfiles(path, &overrideA).committed); // stale edit
+  FingerEdit resetCal{"A", profile, {}};
+  ASSERT_TRUE(ReadFingerProfiles(path, &resetCal).committed);
+  EXPECT_EQ(ReadFingerProfiles(path).overrides.at("A"), rescue);
+  FingerEdit resetOverride{"A", {}, {}, FingerOverrideChange{rescue,{}}};
+  ASSERT_TRUE(ReadFingerProfiles(path, &resetOverride).committed);
+  EXPECT_TRUE(OverridesFor(ReadFingerProfiles(path).overrides,"A").Default());
+  EXPECT_EQ(ReadFingerProfiles(path).overrides.at("B"), rescue);
+  EXPECT_FALSE(ParseFingerOverrides({{"ignoreTriggerTouch",1}}));
+  EXPECT_FALSE(ParseFingerOverrides({{"stickDeadzone",2}}));
+  EXPECT_EQ(ParseFingerOverrides(FingerOverridesJson(rescue)), rescue);
+  fs::remove_all(dir);
+}
+
+TEST(Fingers, IndividualTouchOverridesRetainAnalogAndClickInputs) {
+  lh::ControllerInput raw;
+  raw.triggerTouch = raw.thumbstickTouch = raw.trackpadTouch = true;
+  raw.trigger = .02; raw.gripForce = .8; raw.trackpadForce = .3;
+  raw.thumbstickX = .4; raw.trackpadX = .25;
+  raw.fingerIndex = .3; raw.fingerMiddle = .4; raw.fingerRing = .5; raw.fingerPinky = .6;
+  raw.aTouch = true;
+  auto in = raw;
+  FingerOverrides{}.ApplyTouches(in);
+  EXPECT_TRUE(in.triggerTouch && in.thumbstickTouch && in.trackpadTouch);
+  FingerOverrides{false,true,false,false}.ApplyTouches(in);
+  EXPECT_FALSE(in.triggerTouch);
+  EXPECT_TRUE(in.thumbstickTouch && in.trackpadTouch);
+  FingerOverrides{false,false,true,false}.ApplyTouches(in);
+  EXPECT_FALSE(in.thumbstickTouch);
+  EXPECT_TRUE(in.trackpadTouch);
+  FingerOverrides{false,false,false,true}.ApplyTouches(in);
+  EXPECT_FALSE(in.trackpadTouch);
+  EXPECT_EQ(in.trigger,raw.trigger);
+  EXPECT_EQ(in.gripForce,raw.gripForce);
+  EXPECT_EQ(in.trackpadForce,raw.trackpadForce);
+  EXPECT_EQ(in.thumbstickX,raw.thumbstickX);
+  EXPECT_EQ(in.trackpadX,raw.trackpadX);
+  EXPECT_EQ(in.fingerIndex,raw.fingerIndex);
+  EXPECT_EQ(in.fingerMiddle,raw.fingerMiddle);
+  EXPECT_EQ(in.fingerRing,raw.fingerRing);
+  EXPECT_EQ(in.fingerPinky,raw.fingerPinky);
+  EXPECT_TRUE(in.aTouch);
+  in.trigger=.5; in.thumbstickClick=in.trackpadClick=true;
+  FingerOverrides{false,true,true,true}.ApplyTouches(in);
+  EXPECT_TRUE(in.triggerTouch && in.thumbstickTouch && in.trackpadTouch);
+}
+
 TEST(Fingers, TriggerAndGripActionsStayRaw) {
   struct Mock : ControllerInputs {
     std::map<std::string, bool> buttons;
@@ -364,6 +426,34 @@ struct Source : lh::runtime::FingerSource {
     return attached;
   }
 };
+
+TEST(Fingers, SensorOverrideCommandRequiresCurrentIdentityAndIdleSetup) {
+  namespace fs = std::filesystem;
+  const auto dir = fs::temp_directory_path() / ("lh-override-command-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  Source source;
+  FingerSetup setup;
+  FingerFrame frame{1,1};
+  auto j = nlohmann::json{{"serial","A"},{"action","overrides"},{"generation",setup.generation},
+                         {"epoch",source.epoch},{"value",{{"ignoreTriggerTouch",true}}}};
+  auto command = [&] { return setup.Command(j,1,1,1,true,source,dir/"index_fingers.json",{},frame,source.Fingers("A"),true); };
+  j["epoch"] = source.epoch + 1;
+  EXPECT_FALSE(command());
+  j["epoch"] = source.epoch;
+  source.ready = false;
+  EXPECT_FALSE(command());
+  source.ready = true;
+  j["value"]["ignoreTriggerTouch"] = 1;
+  EXPECT_FALSE(command());
+  j["value"]["ignoreTriggerTouch"] = true;
+  setup.client = 2;
+  EXPECT_FALSE(command());
+  setup.client = 0;
+  ASSERT_TRUE(command());
+  auto result = setup.write.get();
+  ASSERT_TRUE(result.committed);
+  EXPECT_TRUE(result.overrides.at("A").ignoreTriggerTouch);
+  fs::remove_all(dir);
+}
 
 TEST(Fingers, CommandsAreBoundToTheDisplayedAttachment) {
   Source source;

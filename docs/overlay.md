@@ -105,6 +105,8 @@ If too few readings arrive, move away, choose **Retry**, approach the requested 
 
 If the receiver cannot confirm the controller’s identity, buttons can still work while the hand preview and calibration controls are unavailable. Turn the controller off and back on to reconnect it. Check the serial before starting calibration.
 
+**Advanced sensor overrides** (per controller): leave these off unless a sensor is faulty. Ignore index proximity uses binary index curl (touch or pull); it also disables the proximity-based splay cue, while retaining trigger travel and contact. Ignore trigger, thumbstick or trackpad touch substitutes pull/click or click for the corresponding touch sensor; this deliberately affects the touch action and the hand, but not analog values or clicks. A custom thumb pose deadzone only affects the skeletal thumb, not joystick actions. Apply saves the overrides independently of calibration. Reset calibration keeps them; restore defaults in the Advanced section to remove them. They are inactive with experimental tracking off. The calibration guide still verifies all four raw finger channels; a broken proximity channel may prevent calibration, but the overrides do not require a saved calibration.
+
 After connecting or reconnecting, press the trigger until it clicks and release it fully before calibrating. This confirms both trigger travel and click state. If the guide prompts you during setup, repeat this before choosing **Retry**.
 
 ### Debug
