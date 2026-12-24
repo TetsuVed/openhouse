@@ -1,4 +1,5 @@
 #include "openvr/index_splay_estimation.hpp"
+#include "common/touch_map.hpp"
 #include "runtime/index_input.hpp"
 #include "openvr/finger_calibration.hpp"
 #include "transport/usb/report_parser.hpp"
@@ -301,9 +302,39 @@ static void SustainedLowProximity() {
   std::cout << "PASS: sustained low proximity, isolated per hand, release and override reset, unchanged curl\n";
 }
 
+static void TouchMapParserAndLayout() {
+  using namespace lh::touch_map;
+  std::array<int,42> pads{};
+  std::string block = "Fingers Norm:\r\n";
+  for(int i=0;i<42;++i) block += std::to_string(i*6) + " ";
+  std::string part = block.substr(0, block.size()-2);
+  assert(ConsumePadBlocks(part,&pads)==0);
+  part += block.substr(block.size()-2);
+  assert(ConsumePadBlocks(part,&pads)==1);
+  for(int i=0;i<42;++i) assert(pads[i]==i*6);
+  std::string invalid = block;
+  invalid.replace(invalid.find("252"),3,"256");
+  assert(ConsumePadBlocks(invalid,&pads)==0);
+  std::string ignored = block;
+  ignored.replace(0,13,"Fingers Raw:");
+  assert(ConsumePadBlocks(ignored,&pads)==0);
+  std::string pair = block + block;
+  assert(ConsumePadBlocks(pair,&pads)==2);
+  for(bool right: {false,true}) {
+    std::array<bool,32> seen{};
+    for(int r=0;r<8;++r) for(int c=0;c<4;++c) {
+      const auto ch = CapsensePadLayout::GripChannel(right,r,c);
+      assert(ch>=0 && ch<32 && !seen[ch]); seen[ch]=true;
+      assert(CapsensePadLayout::GripChannel(true,r,c)==CapsensePadLayout::GripChannel(false,7-r,3-c));
+    }
+  }
+  std::cout << "PASS: normalized-only 42-pad parser, fragmented and invalid frames, original mirrored layout\n";
+}
+
 int main() {
   CalibratedSplayAndMappingTransitions();
   SustainedLowProximity();
+  TouchMapParserAndLayout();
   BinaryIndexOverride();
   Calibration();
   DecodeAndFan(); std::cout<<"PASS: native 0x0700 parser -> Index decoder -> fan (synthetic Doorman-format reports)\n";
