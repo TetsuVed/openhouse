@@ -32,7 +32,7 @@ struct FingerProfile {
   }
 };
 
-// Steps 0..2 measure rest, closed, open (in that order). Two natural curls per finger from an open hand; each
+// Steps 0..2 measure rest, closed, open (in that order). One natural curl per finger from an open hand; each
 // curl is followed by an extension/return hold. Neighbor motion is not a failure.
 struct FingerCalibration {
   static constexpr int kVerified = finger_calibration_protocol::kVerified;
@@ -47,13 +47,6 @@ struct FingerCalibration {
   // Verification only: never feed these values back into calibrated endpoints or the solver.
   std::array<float, 4> excursion{};
   std::array<FingerValues, 4> coupling{};
-  struct Cycle {
-    float rise = 0, fall = 0;
-    std::array<float, 4> excursion{};
-    double relaxedRaw = 0;
-    bool complete = false;
-  };
-  std::array<Cycle, 2> cycles{};
   const char* pendingError = "sparse";
   int pendingFinger = -1;
   int step = 0, failedFinger = -1;
@@ -198,7 +191,6 @@ struct FingerCalibration {
         }
         openWidth = variation;
         initial = candidate.Targets(candidate.open);
-        cycles = {};
         coupling = {};
         neighbours = 0;
       }
@@ -206,13 +198,12 @@ struct FingerCalibration {
     } else {
       const int finger = finger_calibration_protocol::Finger(step);
       const auto curl = candidate.Targets(median);
-      const int cycle = (step - 3) % 4 / 2;
       const double span = candidate.closed[finger] - candidate.open[finger];
       // Signal must exceed both the input's quantization and measured open noise.
       // Keep calibration endpoints independent of verification.
       const float noise = float(std::max(3. / 255., 2 * openWidth[finger]) / span);
-      const float minRise = std::max(.18f, noise);
-      const float minFall = std::max(.15f, noise);
+      const float minRise = std::max(.23f, noise);
+      const float minFall = std::max(.18f, noise);
       const float returnTolerance = std::clamp(std::max(.20f, noise), .20f, .30f);
       if (finger_calibration_protocol::Curl(step)) {
         // Use the previous confirmed relaxed pose. If that finger was still
@@ -238,9 +229,6 @@ struct FingerCalibration {
         }
         if (wholeHand || indistinguishable) return Wait("wholeHand", finger);
         for (int i = 0; i < 4; ++i) excursion[i] = curl[i] - baseline[i];
-        cycles[cycle] = {};
-        cycles[cycle].rise = rise;
-        cycles[cycle].excursion = excursion;
         peak = curl[finger];
         initial = baseline;
       } else {
@@ -248,47 +236,20 @@ struct FingerCalibration {
         if (fall < minFall - 1e-6f ||
             curl[finger] > std::min(.45f, initial[finger] + returnTolerance) + 1e-6f)
           return Wait("return", finger);
-        auto& current = cycles[cycle];
-        current.fall = fall;
-        current.relaxedRaw = median[finger];
-        current.complete = true;
         initial = curl;
-        const int baseStep = 3 + finger * 4;
-        if (!cycles[1-cycle].complete) {
-          // A localized retry may revisit either cycle.
-          step = baseStep + 2 * (1-cycle);
-          measuring = false;
-          return;
-        }
-        const auto strong = [](const Cycle& c) { return c.rise >= .30f - 1e-6f && c.fall >= .25f - 1e-6f; };
-        const auto moderate = [](const Cycle& c) { return c.rise >= .23f - 1e-6f && c.fall >= .18f - 1e-6f; };
-        const auto consistent = [](float a, float b) { return std::min(a,b) >= .65f * std::max(a,b); };
-        const auto& a = cycles[0];
-        const auto& b = cycles[1];
-        // One strong + a meaningful corroborating movement, or two moderate
-        // repeatable cycles. No fixed sum that penalizes a weaker first pass.
-        if (!(strong(a) || strong(b) ||
-              (moderate(a) && moderate(b) && consistent(a.rise,b.rise) && consistent(a.fall,b.fall)))) {
-          const int weaker = std::min(a.rise,a.fall) <= std::min(b.rise,b.fall) ? 0 : 1;
-          cycles[weaker] = {};
-          step = baseStep + 2 * weaker;
-          return Reject("repeatCycle", finger);
-        }
-        // Two independent lower returns suggest an overestimated open floor.
-        // Remeasure the open reference rather than silently delaying splay.
+        // A stable lower index return is independent evidence that the open
+        // reference was too high. Re-measure it; never silently change mapping.
         const double floorMargin = std::max(.04, 2 * openWidth[finger]);
-        if (finger == 0 && std::max(a.relaxedRaw,b.relaxedRaw) < candidate.open[finger] - floorMargin) {
-          cycles = {};
+        if (finger == 0 && median[finger] < candidate.open[finger] - floorMargin) {
           step = 2;
           return Reject("openReference", finger);
         }
         for (int i = 0; i < 4; ++i) {
-          coupling[finger][i] = .5 * (a.excursion[i] / a.rise + b.excursion[i] / b.rise);
+          coupling[finger][i] = excursion[i] / excursion[finger];
           if (std::abs(i - finger) == 1 && std::abs(coupling[finger][i]) > .5)
             neighbours |= 1u << i;
         }
-        cycles = {};
-        step = baseStep + 4;
+        ++step;
         measuring = false;
         return;
       }
