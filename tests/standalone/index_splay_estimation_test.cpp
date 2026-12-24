@@ -225,10 +225,10 @@ static void CalibratedSplayAndMappingTransitions() {
   };
   Solver solver;
   auto open = update(solver,&shifted);
-  assert(open.indexApproach == 0.f && open.splay[0] < -0.15f && open.splay[3] > .10f);
+  assert(open.indexApproach == 1.f && open.curl[0] == 0.f); // raw proximity is intentionally independent
   in.fingerIndex += .065;
   auto near = update(solver,&shifted);
-  assert(near.indexApproach > .99f); // full cue by ~14% calibrated curl
+  assert(near.indexApproach > .99f);
   in.fingerIndex = .2;
   in.triggerTouch = true;
   assert(update(solver,&shifted).indexApproach == 1.f);
@@ -246,7 +246,7 @@ static void CalibratedSplayAndMappingTransitions() {
   before=after;
   after=update(transition,nullptr);
   for (int f=0; f<4; ++f) assert(std::abs(after.curl[f]-before.curl[f]) < .05f);
-  std::cout << "PASS: calibrated open-floor cue, early collapse, trigger contact, smooth mapping transitions\n";
+  std::cout << "PASS: independent raw cue, trigger contact, smooth curl mapping transitions\n";
 }
 
 static void BinaryIndexOverride() {
@@ -271,35 +271,41 @@ static void BinaryIndexOverride() {
   std::cout << "PASS: binary index rescue ignores proximity, preserves other curls and trigger contact\n";
 }
 
-static void SustainedLowProximity() {
+static void IndependentBiomech4() {
   using lh::openvr::FingerProfile;
-  const FingerProfile p{{.2,.15,.25,.3},{.45,.45,.5,.5},{1.,.65,.7,.75}};
+  const FingerProfile user{{0,0,0,0},{0,0,0,0},{188./255,215./255,214./255,174./255}};
+  const FingerProfile shifted{{.2,.15,.25,.3},{.45,.45,.5,.5},{.65,.65,.7,.75}};
+  assert(user.InvalidFinger()<0 && shifted.InvalidFinger()<0);
+  Solver stock, calibrated, other;
   lh::ControllerInput in{};
-  in.fingerIndex = .2;
-  Solver solver, independent;
-  auto update = [&](Solver& s, float dt=.005f, bool override=false) {
-    return s.Update(in,dt,.4f,1.f,true,true,true,true,true,&p,override);
-  };
-  for(int i=0;i<80;++i) assert(update(solver).indexApproach == 0.f);
-  in.fingerIndex = .212;
-  auto fresh = update(solver);
-  assert(fresh.indexApproach < .01f);
-  for(int i=0;i<40;++i) fresh = update(solver);
-  assert(fresh.indexApproach >= .48f && fresh.indexApproach < .53f);
-  assert(fresh.curl[0] < .02f);
-  assert(update(independent).indexApproach < .01f);
-  in.fingerIndex = .24;
-  auto held = update(solver);
-  assert(held.indexApproach > .70f && held.indexApproach < .74f);
-  assert(update(solver,.005f,true).indexApproach == 0.f);
-  assert(update(solver).indexApproach < .25f);
-  for(int i=0;i<40;++i) update(solver);
-  in.fingerIndex = .2;
-  assert(update(solver).indexApproach == 0.f);
-  in.fingerIndex = .212;
-  assert(update(solver,.5f).indexApproach < .01f);
-  assert(update(solver).indexApproach < .01f);
-  std::cout << "PASS: sustained low proximity, isolated per hand, release and override reset, unchanged curl\n";
+  bool curlsDiffer=false;
+  for(int i=0;i<2000;++i) {
+    in.fingerIndex = (i%100)/255.;
+    in.fingerMiddle = (i%251)/255.;
+    in.fingerRing = (i%171)/255.;
+    in.fingerPinky = (i%197)/255.;
+    in.triggerTouch = i%79==0;
+    auto a=stock.Update(in,.005f,.4f,1.f,true,true,true,true,true);
+    auto b=calibrated.Update(in,.005f,.4f,1.f,true,true,true,true,true,&user);
+    if(i==1000) other.ResetMapping();
+    auto c=other.Update(in,.005f,.4f,1.f,true,true,true,true,true,i<1000?&shifted:&user);
+    assert(a.splay==b.splay && a.splay==c.splay && a.splayTarget==b.splayTarget && a.splayTarget==c.splayTarget);
+    assert(a.indexApproach==b.indexApproach && a.indexApproach==c.indexApproach);
+    curlsDiffer |= a.curl!=b.curl;
+  }
+  assert(curlsDiffer);
+  Solver hold;
+  in={}; in.fingerIndex=.04;
+  auto first=hold.Update(in,.005f,.4f,1.f,true,true,true,true,true,&user);
+  assert(first.indexApproach>.16f && first.indexApproach<.20f);
+  for(int i=0;i<100;++i) {
+    auto s=hold.Update(in,.005f,.4f,1.f,true,true,true,true,true,&user);
+    assert(s.indexApproach==first.indexApproach);
+  }
+  in.fingerIndex=.08;
+  auto next=hold.Update(in,.005f,.4f,1.f,true,true,true,true,true,&user);
+  assert(next.indexApproach>.70f && next.indexApproach<.75f);
+  std::cout << "PASS: original proportional splay independent of calibration, holds and mapping changes\n";
 }
 
 static void TouchMapParserAndLayout() {
@@ -333,7 +339,7 @@ static void TouchMapParserAndLayout() {
 
 int main() {
   CalibratedSplayAndMappingTransitions();
-  SustainedLowProximity();
+  IndependentBiomech4();
   TouchMapParserAndLayout();
   BinaryIndexOverride();
   Calibration();
