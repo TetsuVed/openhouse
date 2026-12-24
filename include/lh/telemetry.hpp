@@ -8,7 +8,9 @@
 //
 // Optional state.fingerTracking enables devices[].fingers on Index controllers. The frame holds
 // sequence, age (seconds), mode, curl[4], splay[4] (radians) and joints[25][3] (bones 1..25,
-// metres from wrist, free-hand range). fingerCalibration commands echo serial and generation.
+// metres from wrist, free-hand range). Optional sensors: proximity[4], pressure[trigger,grip,pad],
+// touch and effectiveTouch bit masks (trigger,stick,pad,A,B,system); captured with the same frame.
+// fingerCalibration commands echo serial and generation.
 // fingers.left is the registered skeleton side, independent of the current device hand hint.
 // fingers.identityUnconfirmed (optional, default false) means a live receiver has not verified
 // the serial. In that case attached is false and no frame or calibration controls are available.
@@ -17,10 +19,10 @@
 // saved asynchronously per serial while no calibration is underway. During setup
 // raw is absent without a genuine A1 in the last 250 ms. Preview expires after 500 ms without
 // a successful captured free-hand frame, even with keepAlive.
-// workflow:2 identifies natural curl/extend calibration; start must echo it to avoid using
+// workflow:3 identifies two natural curl/extend cycles per finger; start must echo it to avoid using
 // incompatible prompts with an older overlay. Missing workflow means the legacy guide.
 // start, retry, reset, save, overrides or cancel change generation. capture, retry, preview and save also
-// echo step (0..2 references, 3..10 alternating curl/extend, 11 verified). keepAlive every second.
+// echo step (0..2 references, 3..18 alternating curl/extend, 19 verified). keepAlive every second.
 //   hello  {"type":"hello","protocol":1,"name":"openhouse","host":"...","pid":N}
 //   log    {"type":"log","t":S,"level":"DEBUG|INFO|WARN|ERR","serial":"...","text":"..."}
 //   state  {"type":"state","t":S,

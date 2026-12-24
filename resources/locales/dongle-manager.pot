@@ -675,10 +675,6 @@ msgstr ""
 msgid "%d of %d paired"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:1265
-msgid "On"
-msgstr ""
-
 #: apps/doorman-dongle-manager/ui.cpp:1301
 msgid "Spare"
 msgstr ""

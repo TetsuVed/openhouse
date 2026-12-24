@@ -185,6 +185,12 @@ msgstr ""
 msgid "Reading..."
 msgstr ""
 
+#: apps/doorman-dongle-manager/ui.cpp:1265
+#: apps/openhouse-overlay/ui.cpp:2840
+#: apps/openhouse-overlay/ui.cpp:2841
+msgid "On"
+msgstr ""
+
 #: apps/doorman-dongle-manager/ui.cpp:1270
 #: apps/openhouse-installer/ui.cpp:4156
 #: apps/openhouse-overlay/ui.cpp:699
@@ -453,7 +459,7 @@ msgstr ""
 msgid "Repeaters"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:2943
+#: apps/openhouse-overlay/ui.cpp:2973
 #: apps/openhouse-updater/ui.cpp:1090
 msgid "Retry"
 msgstr ""

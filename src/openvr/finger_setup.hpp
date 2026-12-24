@@ -118,7 +118,7 @@ struct FingerSetup {
         Persist(path, {id, profiles.at(id), {}}, sender);
         return true;
       } else if (action == "start") {
-        if (!j.contains("workflow") || !j.at("workflow").is_number_integer() || j.at("workflow") != 2)
+        if (!j.contains("workflow") || !j.at("workflow").is_number_integer() || j.at("workflow") != finger_calibration_protocol::kWorkflow)
           return reject("Driver and overlay calibration workflows do not match.");
         if (!enabled) return reject("Experimental finger tracking is disabled.");
         if (!frame.Fresh(now)) return reject("Free-hand skeleton frame is stale; retry with a live preview.");
@@ -161,7 +161,7 @@ struct FingerSetup {
   }
 
   json Status(const std::string& id, double now, bool saved, bool fileError, const FingerFrame& frame = {}) const {
-    json status{{"saved", saved}, {"fileError", fileError}, {"workflow", 2}, {"generation", generation}, {"busy", client != 0 || write.valid()}};
+    json status{{"saved", saved}, {"fileError", fileError}, {"workflow", finger_calibration_protocol::kWorkflow}, {"generation", generation}, {"busy", client != 0 || write.valid()}};
     if (id != serial || !client) return status;
     status["step"] = hold.step;
     status["preview"] = hold.preview && frame.Fresh(now);

@@ -677,10 +677,6 @@ msgstr "Bütün cihazların tekrar eşleştirilmesi gerekecek"
 msgid "%d of %d paired"
 msgstr "%d / %d eşleşmiş"
 
-#: apps/doorman-dongle-manager/ui.cpp:1265
-msgid "On"
-msgstr "Açık"
-
 #: apps/doorman-dongle-manager/ui.cpp:1301
 msgid "Spare"
 msgstr "Yedek"

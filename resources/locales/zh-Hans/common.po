@@ -188,6 +188,12 @@ msgstr "名称"
 msgid "Reading..."
 msgstr "正在读取..."
 
+#: apps/doorman-dongle-manager/ui.cpp:1265
+#: apps/openhouse-overlay/ui.cpp:2840
+#: apps/openhouse-overlay/ui.cpp:2841
+msgid "On"
+msgstr "已点亮"
+
 #: apps/doorman-dongle-manager/ui.cpp:1270
 #: apps/openhouse-installer/ui.cpp:4156
 #: apps/openhouse-overlay/ui.cpp:699
@@ -456,7 +462,7 @@ msgstr "管理基站"
 msgid "Repeaters"
 msgstr "中继器"
 
-#: apps/openhouse-overlay/ui.cpp:2943
+#: apps/openhouse-overlay/ui.cpp:2973
 #: apps/openhouse-updater/ui.cpp:1090
 msgid "Retry"
 msgstr "重试"
