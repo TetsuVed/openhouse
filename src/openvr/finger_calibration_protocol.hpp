@@ -1,6 +1,6 @@
 #pragma once
 namespace lh::openvr::finger_calibration_protocol {
-inline constexpr int kWorkflow = 3;
+inline constexpr int kWorkflow = 4;
 inline constexpr int kReferenceSteps = 3;
 inline constexpr int kCycles = 2;
 inline constexpr int kStepsPerFinger = 2 * kCycles;

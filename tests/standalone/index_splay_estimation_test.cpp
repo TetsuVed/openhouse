@@ -189,8 +189,10 @@ static void Calibration() {
   hold(0);
   assert(c.step == 3);
   for (int i = 0; i < 4; ++i) {
-    hold(0, i);
-    hold(0);
+    for (int cycle = 0; cycle < 2; ++cycle) {
+      hold(0, i);
+      hold(0);
+    }
   }
   assert(c.step == c.kVerified && !c.neighbours);
   assert(!c.Receive({}));
@@ -201,7 +203,7 @@ static void Calibration() {
     r.proximity[1] = invalid;
     assert(c.Receive(r) && !c.measuring && !c.haveRaw);
   }
-  c.step = 5; // verify the middle finger, not an already completed setup
+  c.step = 7; // verify the middle finger, not an already completed setup
   c.Begin(r.time);
   for (int i = 0; i < 6; ++i) {
     r.proximity[1] = i % 2;
@@ -209,6 +211,7 @@ static void Calibration() {
     r.time += .2;
     assert(c.Receive(r));
   }
+  c.Tick(c.start + 4);
   assert(c.failedFinger == 1);
 }
 

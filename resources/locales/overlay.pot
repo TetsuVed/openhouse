@@ -1936,6 +1936,10 @@ msgstr ""
 msgid "Relax your hand open. Let neighboring fingers move naturally."
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:2924
+msgid "Cycle"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:2925
 #, c-format
 msgid "4. Curl and hold: %s"
@@ -1983,7 +1987,7 @@ msgid "Relax your hand and try the highlighted finger, not a full fist."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2949
-msgid "Relax the next finger before continuing."
+msgid "Relax the highlighted finger before curling."
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2950
@@ -1996,7 +2000,7 @@ msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2954
 #, c-format
-msgid "Hold still (%d readings)"
+msgid "Collecting sensor readings: %d"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:2957
