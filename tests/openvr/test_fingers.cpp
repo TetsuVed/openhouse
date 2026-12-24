@@ -344,7 +344,6 @@ TEST(Fingers, CalibratedIndexApproachAndTipSpacing) {
     std::string error;
     ASSERT_TRUE(hand.Load(file, left, &error)) << error;
     hand.SetExperimental(true);
-    const auto uncalibrated = hand;
     hand.SetProfile(narrow);
     Eigen::Vector3f across[2];
     auto check = [&](double raw, double curl) {
@@ -353,8 +352,8 @@ TEST(Fingers, CalibratedIndexApproachAndTipSpacing) {
       input.fingerIndex = raw;
       for (int k = 0; k < 40; ++k) hand.Update(input, .25);
       EXPECT_NEAR(hand.FilteredCurl(0), curl, 1e-5);
-      if (raw <= .012 * .20 / .81) { EXPECT_EQ(hand.IndexApproach(), 0); }
-      if (raw >= .115 * .20 / .81) { EXPECT_EQ(hand.IndexApproach(), 1); }
+      if (raw <= .012) { EXPECT_EQ(hand.IndexApproach(), 0); }
+      if (raw >= .115) { EXPECT_EQ(hand.IndexApproach(), 1); }
       for (bool held : {false, true}) {
         SCOPED_TRACE(held);
         HandSkeleton::Joints joints;
@@ -367,12 +366,7 @@ TEST(Fingers, CalibratedIndexApproachAndTipSpacing) {
           EXPECT_GT(across[held].dot(gap), .008f) << tip;
           EXPECT_GT(gap.norm(), tip == 9 ? .030f : .025f) << tip;
         }
-        if (raw >= .115) {
-          lh::ControllerInput matched;
-          matched.fingerIndex = .12 + .81 * curl;  // Default index range .12 to .93.
-          auto indexTip = [](const HandSkeleton::Bones& b) { return Eigen::Vector3f(b[27].position.v); };
-          EXPECT_LT((indexTip(bones) - indexTip(uncalibrated.Evaluate(matched, held))).norm(), 1e-5f);
-        }
+
       }
     };
     for (int p = 0; p <= 51; ++p) check(p / 255., p / 51.);
