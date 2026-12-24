@@ -320,10 +320,10 @@ static void TouchMapParserAndLayout() {
   for(int i=0;i<42;++i) assert(pads[i]==i*6);
   std::string invalid = block;
   invalid.replace(invalid.find("246"),3,"256");
-  assert(ConsumePadBlocks(invalid,&pads)==0);
+  assert(ConsumePadBlocks(invalid,&pads)==1 && pads[41]==256); // original compatibility
   std::string ignored = block;
   ignored.replace(0,13,"Fingers Raw:");
-  assert(ConsumePadBlocks(ignored,&pads)==0);
+  assert(ConsumePadBlocks(ignored,&pads)==1); // same header variants as Godzilla
   std::string pair = block + block;
   assert(ConsumePadBlocks(pair,&pads)==2);
   for(bool right: {false,true}) {
@@ -334,7 +334,7 @@ static void TouchMapParserAndLayout() {
       assert(CapsensePadLayout::GripChannel(true,r,c)==CapsensePadLayout::GripChannel(false,7-r,3-c));
     }
   }
-  std::cout << "PASS: normalized-only 42-pad parser, fragmented and invalid frames, original mirrored layout\n";
+  std::cout << "PASS: Godzilla-compatible 42-pad parser and fragmented frames, original mirrored layout\n";
 }
 
 int main() {
