@@ -275,7 +275,7 @@ inline BioPose BiomechanicalPoseV2(const ControllerInput& in,const std::array<fl
 // Close the fan earlier as the index approaches. The reference pose already has
 // some spread, so added inward rotations can overlap in angle without the fingers crossing.
 // Actual finger spacing depends on the reference pose and avatar.
-inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<float,4>& curl,bool precisionClose=false, float indexReading = -1.f) {
+inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<float,4>& curl,bool precisionClose=false, float indexReading = -1.f, float sustainedApproach = 0.f) {
   constexpr std::array<float,4> rest={-9.5f,-1.f,2.5f,6.5f};
   constexpr std::array<float,4> together={2.5f,-.5f,-4.5f,-7.5f};
   // Close the remaining gap, especially between middle and ring, only at strong approach.
@@ -300,7 +300,7 @@ inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<fl
   const float proximity=Smooth(.012f,.115f,indexReading < 0.f ? SafeUnit(in.fingerIndex) : indexReading);
   const float travel=Smooth(.01f,.16f,SafeUnit(in.trigger));
   const float contact=in.triggerTouch||in.triggerClick?1.f:travel;
-  out.indexApproach=std::max(proximity,contact);
+  out.indexApproach=std::max({proximity,contact,sustainedApproach});
   // Add the final correction only toward the end of the approach.
   const float finalClose=precisionClose?Smooth(.55f,1.f,out.indexApproach):0.f;
   const float grip=1.f-.70f*Smooth(.10f,.65f,SafeUnit(in.gripForce));
@@ -344,6 +344,7 @@ inline float BinaryIndexCurl(const ControllerInput& in) {
 class Solver {
  public:
   void ResetMapping() {
+    heldProximity_ = 0.f;
     // Keep filters alive; crossfade only the input mapping, not live tracking.
     if (!originalCurl_.ready) return;
     transitionFrom_ = lastRaw_;
@@ -356,6 +357,18 @@ class Solver {
         ? profile->Targets({in.fingerIndex, in.fingerMiddle, in.fingerRing, in.fingerPinky})
         : OpenhouseCurlTargets(in);
     float indexReading = hybrid ? IndexApproachReading(in, profile) : SafeUnit(in.fingerIndex);
+    // A sustained light hover closes the fan more decisively, without changing
+    // finger curls, the normal immediate cue, or the calibrated open floor.
+    // Ignore stale time gaps and reset immediately when the sensor clears.
+    float sustainedApproach = 0.f;
+    if (hybrid && closeFan && !triggerTouchOnly && indexReading >= .01f &&
+        std::isfinite(dt) && dt > 0.f && dt <= .1f && transitionRemaining_ <= 0.f) {
+      heldProximity_ = std::min(.15f, heldProximity_ + dt);
+      const float strength = std::lerp(.48f, .72f, Smooth(.01f,.04f,indexReading));
+      sustainedApproach = strength * Smooth(.06f,.15f,heldProximity_);
+    } else {
+      heldProximity_ = 0.f;
+    }
     if(hybrid){
       if (triggerTouchOnly) {
         raw[0] = BinaryIndexCurl(in);
@@ -377,7 +390,7 @@ class Solver {
     // Use unsmoothed proximity for splay, then smooth the resulting angles once.
     std::array<float,4> angles;
     if (biomechanical || hybrid) {
-      const auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,raw,precisionClose,indexReading) :
+      const auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,raw,precisionClose,indexReading,sustainedApproach) :
                                            BiomechanicalPoseV2(in,raw,indexReading)) : BiomechanicalPose(in,raw);
       angles=pose.angles;
       s.indexApproach=pose.indexApproach;
@@ -413,6 +426,7 @@ class Solver {
   OpenhouseJointCurl originalCurl_;
   static constexpr float kMappingTransition = .15f;
   std::array<float,4> lastRaw_{}, transitionFrom_{};
+  float heldProximity_ = 0.f;
   float lastCue_ = 0.f, transitionCue_ = 0.f, transitionRemaining_ = 0.f;
 };
 }  // namespace lh::openvr::index_splay_estimation

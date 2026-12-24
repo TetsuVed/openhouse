@@ -189,10 +189,8 @@ static void Calibration() {
   hold(0);
   assert(c.step == 3);
   for (int i = 0; i < 4; ++i) {
-    for (int cycle = 0; cycle < 2; ++cycle) {
-      hold(0, i);
-      hold(0);
-    }
+    hold(0, i);
+    hold(0);
   }
   assert(c.step == c.kVerified && !c.neighbours);
   assert(!c.Receive({}));
@@ -203,7 +201,7 @@ static void Calibration() {
     r.proximity[1] = invalid;
     assert(c.Receive(r) && !c.measuring && !c.haveRaw);
   }
-  c.step = 7; // verify the middle finger, not an already completed setup
+  c.step = 5; // verify the middle finger, not an already completed setup
   c.Begin(r.time);
   for (int i = 0; i < 6; ++i) {
     r.proximity[1] = i % 2;
@@ -211,7 +209,7 @@ static void Calibration() {
     r.time += .2;
     assert(c.Receive(r));
   }
-  c.Tick(c.start + 4);
+  c.Tick(c.start + 4.01);
   assert(c.failedFinger == 1);
 }
 
@@ -272,8 +270,40 @@ static void BinaryIndexOverride() {
   std::cout << "PASS: binary index rescue ignores proximity, preserves other curls and trigger contact\n";
 }
 
+static void SustainedLowProximity() {
+  using lh::openvr::FingerProfile;
+  const FingerProfile p{{.2,.15,.25,.3},{.45,.45,.5,.5},{1.,.65,.7,.75}};
+  lh::ControllerInput in{};
+  in.fingerIndex = .2;
+  Solver solver, independent;
+  auto update = [&](Solver& s, float dt=.005f, bool override=false) {
+    return s.Update(in,dt,.4f,1.f,true,true,true,true,true,&p,override);
+  };
+  for(int i=0;i<80;++i) assert(update(solver).indexApproach == 0.f);
+  in.fingerIndex = .212;
+  auto fresh = update(solver);
+  assert(fresh.indexApproach < .01f);
+  for(int i=0;i<40;++i) fresh = update(solver);
+  assert(fresh.indexApproach >= .48f && fresh.indexApproach < .53f);
+  assert(fresh.curl[0] < .02f);
+  assert(update(independent).indexApproach < .01f);
+  in.fingerIndex = .24;
+  auto held = update(solver);
+  assert(held.indexApproach > .70f && held.indexApproach < .74f);
+  assert(update(solver,.005f,true).indexApproach == 0.f);
+  assert(update(solver).indexApproach < .25f);
+  for(int i=0;i<40;++i) update(solver);
+  in.fingerIndex = .2;
+  assert(update(solver).indexApproach == 0.f);
+  in.fingerIndex = .212;
+  assert(update(solver,.5f).indexApproach < .01f);
+  assert(update(solver).indexApproach < .01f);
+  std::cout << "PASS: sustained low proximity, isolated per hand, release and override reset, unchanged curl\n";
+}
+
 int main() {
   CalibratedSplayAndMappingTransitions();
+  SustainedLowProximity();
   BinaryIndexOverride();
   Calibration();
   DecodeAndFan(); std::cout<<"PASS: native 0x0700 parser -> Index decoder -> fan (synthetic Doorman-format reports)\n";
