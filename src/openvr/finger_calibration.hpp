@@ -30,12 +30,14 @@ struct FingerProfile {
   }
 };
 
-// Steps 0..2 measure rest, open, closed. Each lift is followed by a return hold.
+// Steps 0..2 measure rest, open, closed. Each natural curl from an open hand
+// is followed by an extension/return hold. Neighbor motion is not a failure.
 struct FingerCalibration {
   static constexpr int kVerified = 11;
   FingerProfile candidate;
   FingerValues widths{}, raw{};
-  std::array<float, 4> initial{1, 1, 1, 1};
+  std::array<float, 4> initial{};
+  float peak = 0.f;
   int step = 0, failedFinger = -1;
   unsigned neighbours = 0;
   const char* error = "";
@@ -114,20 +116,34 @@ struct FingerCalibration {
         candidate.closed = median;
         int bad = candidate.InvalidFinger(next);
         if (bad >= 0) return Reject("range", bad);
+        initial = candidate.Targets(candidate.open);
       }
       widths = next;
     } else {
       const int finger = (step - 3) / 2;
       const auto curl = candidate.Targets(median);
       if (step % 2) {
-        const float drop = initial[finger] - curl[finger];
-        if (drop < .4f - 1e-6f) return Reject("lift", finger);
-        for (int i = 0; i < 4; ++i)
-          if (std::abs(i - finger) == 1 && std::abs(initial[i] - curl[i]) > .5f * drop + 1e-6f) neighbours |= 1u << i;
+        const float rise = curl[finger] - initial[finger];
+        if (rise < .35f - 1e-6f) return Reject("curl", finger);
+        // A whole fist does not demonstrate which channel is moving. Two neighbors
+        // may move just as much as the highlighted finger (especially the ring).
+        bool wholeHand = true;
+        unsigned moved = 0;
+        for (int i = 0; i < 4; ++i) {
+          if (i == finger) continue;
+          const float movement = curl[i] - initial[i];
+          wholeHand &= movement >= std::max(.30f, .75f * rise) - 1e-6f;
+          if (std::abs(i - finger) == 1 && std::abs(movement) > .5f * rise + 1e-6f)
+            moved |= 1u << i;
+        }
+        if (wholeHand) return Reject("wholeHand", finger);
+        neighbours |= moved;
+        peak = curl[finger];
       } else {
-        if (std::abs(initial[finger] - curl[finger]) > .15f + 1e-6f) return Reject("return", finger);
-        // The return hold is also the starting grip for the next lift.
-        if (finger < 3 && curl[finger+1] < .4f) return Reject("return", finger+1);
+        if (peak - curl[finger] < .25f - 1e-6f || curl[finger] > initial[finger] + .20f + 1e-6f)
+          return Reject("return", finger);
+        // Relax the next finger before measuring its curl. The others need not be still.
+        if (finger < 3 && curl[finger+1] > .30f + 1e-6f) return Reject("open", finger+1);
         initial = curl;
       }
     }

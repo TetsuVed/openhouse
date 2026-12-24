@@ -2860,7 +2860,10 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
   if (f.step == 0) ImGui::TextWrapped("%s", TR("1. Fit the strap, drum your fingers, then rest naturally."));
   else if (f.step == 1) ImGui::TextWrapped("%s", TR("2. Open your hand. Lift all fingers off the grip and trigger."));
   else if (f.step == 2) ImGui::TextWrapped("%s", TR("3. Close gently without pulling the trigger or squeezing."));
-  else if (f.step < 11) ImGui::TextColored(kAccent, f.step % 2 ? TR("4. Lift and hold: %s") : TR("4. Return and hold: %s"), names[(f.step-3)/2]);
+  else if (f.step < 11) {
+    ImGui::TextWrapped("%s", TR("Relax your hand open. Let neighboring fingers move naturally."));
+    ImGui::TextColored(kAccent, f.step % 2 ? TR("4. Curl and hold: %s") : TR("4. Extend and relax: %s"), names[(f.step-3)/2]);
+  }
   else ImGui::TextWrapped("%s", f.preview ? TR("5. Preview active in games. Test your hand before saving.") :
                                            TR("5. Preview this calibration in games before saving."));
   ImGui::TextUnformatted(TR("Raw proximity"));
@@ -2881,8 +2884,10 @@ void Ui::FingerSteps(const viewer::FingerState* active, bool enabled, bool stale
                          f.error == "grip" ? TR("Squeeze less.") :
                          f.error == "range" ? TR("Check the strap and restart for more range.") :
                          f.error == "unstable" ? TR("Hold still.") :
-                         f.error == "lift" ? TR("Lift farther.") :
-                         f.error == "return" ? TR("Return to a gentle grip.") :
+                         f.error == "curl" ? TR("Curl the highlighted finger farther.") :
+                         f.error == "wholeHand" ? TR("Relax your hand and try the highlighted finger, not a full fist.") :
+                         f.error == "open" ? TR("Relax the next finger before continuing.") :
+                         f.error == "return" ? TR("Extend the highlighted finger and relax.") :
                          TR("Too few readings. Move away, approach again and hold.");
     ImGui::TextColored(kWarn, "%s %s", f.failed >= 0 ? names[f.failed] : "", reason);
   } else if (f.measuring) {
