@@ -346,13 +346,17 @@ class Solver {
     transitionCue_ = lastCue_;
     transitionRemaining_ = kMappingTransition;
   }
-  Sample Update(const ControllerInput& in, float dt, float amount = 0.4f, float scale = 1.f, bool calibrated = true, bool biomechanical = false, bool hybrid = false, bool closeFan = false, bool precisionClose = false, const FingerProfile* profile = nullptr) {
+  Sample Update(const ControllerInput& in, float dt, float amount = 0.4f, float scale = 1.f, bool calibrated = true, bool biomechanical = false, bool hybrid = false, bool closeFan = false, bool precisionClose = false, const FingerProfile* profile = nullptr, bool triggerTouchOnly = false) {
     Sample s;
     auto raw = !hybrid ? Curls(in) : profile
         ? profile->Targets({in.fingerIndex, in.fingerMiddle, in.fingerRing, in.fingerPinky})
         : OpenhouseCurlTargets(in);
     float indexReading = hybrid ? IndexApproachReading(in, profile) : SafeUnit(in.fingerIndex);
     if(hybrid){
+      if (triggerTouchOnly) {
+        raw[0] = in.triggerTouch || in.triggerClick || SafeUnit(in.trigger) > .05f ? 1.f : 0.f;
+        indexReading = 0.f; // ignore the unreliable index proximity cue, not trigger travel/contact
+      }
       if (transitionRemaining_ > 0.f) {
         const float elapsed = std::isfinite(dt) ? std::clamp(dt, 0.f, .25f) : 0.f;
         transitionRemaining_ = std::max(0.f, transitionRemaining_ - elapsed);

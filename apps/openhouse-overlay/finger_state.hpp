@@ -4,6 +4,7 @@
 #include <optional>
 #include <string_view>
 #include <nlohmann/json.hpp>
+#include "openvr/finger_overrides_json.hpp"
 
 namespace openhouse::viewer {
 
@@ -11,6 +12,7 @@ struct FingerState {
   using Joints = std::array<std::array<float, 3>, 25>;
   uint64_t generation = 0, sequence = 0, epoch = 0;
   std::optional<bool> left;
+  std::optional<lh::openvr::FingerOverrides> sensorOverrides;
   bool attached = false, identityUnconfirmed = false, previewPending = false;
   bool busy = false, saved = false, fileError = false, measuring = false, preview = false, haveRaw = false;
   int step = -1, failed = -1, neighbours = 0, count = 0;
@@ -64,6 +66,10 @@ struct FingerState {
         j.at("epoch").get_to(f.epoch);
       }
       if (j.contains("left")) f.left = j.at("left").get<bool>();
+      if (j.contains("sensorOverrides")) {
+        f.sensorOverrides = lh::openvr::ParseFingerOverrides(j.at("sensorOverrides"));
+        if (!f.sensorOverrides) return {};
+      }
       f.attached = j.value("attached", true);
       f.identityUnconfirmed = j.value("identityUnconfirmed", false);
       if (f.identityUnconfirmed && (f.attached || j.contains("frame"))) return {};

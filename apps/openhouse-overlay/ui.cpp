@@ -2760,6 +2760,8 @@ void Ui::FingerTracking() {
         }
       } else ImGui::TextDisabled("%s", Short(d.serial).c_str());
       const bool old = f.Stale(age);
+      if (hand.connection != connection || hand.generation != f.generation || hand.epoch != f.epoch)
+        hand.overrideDraft = f.sensorOverrides.value_or(lh::openvr::FingerOverrides{});
       if (!f.sequence || hand.connection != connection || hand.generation != f.generation ||
           hand.epoch != f.epoch || hand.preview != f.preview) hand.sequence = 0;
       hand.connection = connection;
@@ -2809,6 +2811,32 @@ void Ui::FingerTracking() {
           }
           if (!old && fingerReset_.Matches(hand.serial, f, connection) && hand.serial == d.serial) resetValid = true;
           ImGui::EndDisabled();
+        }
+        // The driver publishes this field only when it supports sensor overrides.
+        if (f.sensorOverrides && ImGui::TreeNode(TR("Advanced sensor overrides"))) {
+          auto& draft = hand.overrideDraft;
+          ImGui::TextWrapped("%s", TR("Only active with experimental tracking. Use for faulty sensors; leave off normally."));
+          ImGui::BeginDisabled(f.busy || old || !f.sequence);
+          ImGui::Checkbox(TR("Ignore index proximity"), &draft.triggerTouchOnly);
+          if (draft.triggerTouchOnly)
+            ImGui::TextWrapped("%s", TR("Index curl becomes binary. Trigger touch or pull replaces proximity-based spread."));
+          ImGui::Checkbox(TR("Ignore trigger touch"), &draft.ignoreTriggerTouch);
+          ImGui::Checkbox(TR("Ignore thumbstick touch"), &draft.ignoreStickTouch);
+          ImGui::Checkbox(TR("Ignore trackpad touch"), &draft.ignorePadTouch);
+          ImGui::TextWrapped("%s", TR("Touch overrides affect touch actions and the hand pose. Clicks and analog inputs stay unchanged."));
+          bool custom = draft.stickDeadzone >= 0;
+          if (ImGui::Checkbox(TR("Custom thumb pose deadzone"), &custom)) draft.stickDeadzone = custom ? .15f : -1.f;
+          if (custom) ImGui::SliderFloat(TR("Thumb pose deadzone"), &draft.stickDeadzone, .05f, .95f, "%.2f");
+          if (ImGui::Button(TR("Restore defaults"))) draft = {};
+          ImGui::BeginDisabled(draft == *f.sensorOverrides);
+          if (BigButton(TR("Apply sensor overrides"))) {
+            Send(json{{"cmd","fingerCalibration"},{"action","overrides"},{"serial",d.serial},
+                      {"generation",f.generation},{"epoch",f.epoch},
+                      {"value",lh::openvr::FingerOverridesJson(draft)}}.dump(), TR("Sensor overrides saved"));
+          }
+          ImGui::EndDisabled();
+          ImGui::EndDisabled();
+          ImGui::TreePop();
         }
         ImGui::PopID();
         ImGui::PopID();

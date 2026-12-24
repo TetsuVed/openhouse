@@ -12,7 +12,9 @@
 // fingers.left is the registered skeleton side, independent of the current device hand hint.
 // fingers.identityUnconfirmed (optional, default false) means a live receiver has not verified
 // the serial. In that case attached is false and no frame or calibration controls are available.
-// start and reset must also echo fingers.epoch (unsigned attachment identity). During setup
+// start, reset and overrides must also echo fingers.epoch (unsigned attachment identity).
+// sensorOverrides is optional; the overrides action carries an explicit value object,
+// saved asynchronously per serial while no calibration is underway. During setup
 // raw is absent without a genuine A1 in the last 250 ms. Preview expires after 500 ms without
 // a successful captured free-hand frame, even with keepAlive.
 // start, retry, reset, save or cancel change generation. capture, retry, preview and save also

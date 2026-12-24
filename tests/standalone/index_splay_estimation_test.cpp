@@ -166,10 +166,10 @@ static void Calibration() {
 
   openvr::FingerCalibration c;
   runtime::FingerReport r{};
-  auto hold = [&](double value, int lifted = -1) {
+  auto hold = [&](double value, int curled = -1) {
     c.Begin(r.time + .1);
     r.proximity.fill(value);
-    if (lifted >= 0) r.proximity[lifted] = .1;
+    if (curled >= 0) r.proximity[curled] = .8;
     for (int i = 0; i < 5; ++i) {
       ++r.sequence;
       r.time = c.start + .3 + .125*i;
@@ -190,8 +190,8 @@ static void Calibration() {
   hold(.8);
   assert(c.step == 3);
   for (int i = 0; i < 4; ++i) {
-    hold(.8, i);
-    hold(.8);
+    hold(0, i);
+    hold(0);
   }
   assert(c.step == c.kVerified && !c.neighbours);
   assert(!c.Receive({}));
@@ -247,8 +247,31 @@ static void CalibratedSplayAndMappingTransitions() {
   std::cout << "PASS: calibrated open-floor cue, early collapse, trigger contact, smooth mapping transitions\n";
 }
 
+static void BinaryIndexOverride() {
+  auto in = lh::ControllerInput{};
+  in.fingerIndex = .9;
+  in.fingerMiddle = .2;
+  in.fingerRing = .6;
+  in.fingerPinky = .8;
+  auto sample = [&](bool binary) {
+    Solver solver;
+    return solver.Update(in,.005f,.4f,1.f,true,true,true,true,true,nullptr,binary);
+  };
+  auto normal = sample(false), rescued = sample(true);
+  assert(normal.indexApproach == 1.f && rescued.indexApproach == 0.f && rescued.curl[0] == 0.f);
+  for (int i=1; i<4; ++i) assert(normal.curl[i] == rescued.curl[i]);
+  in.triggerTouch = true;
+  rescued = sample(true);
+  assert(rescued.indexApproach == 1.f && rescued.curl[0] == 1.f);
+  in.triggerTouch = false;
+  in.trigger = .1;
+  assert(sample(true).curl[0] == 1.f);
+  std::cout << "PASS: binary index rescue ignores proximity, preserves other curls and trigger contact\n";
+}
+
 int main() {
   CalibratedSplayAndMappingTransitions();
+  BinaryIndexOverride();
   Calibration();
   DecodeAndFan(); std::cout<<"PASS: native 0x0700 parser -> Index decoder -> fan (synthetic Doorman-format reports)\n";
   RatioThumbAndIndex(); std::cout<<"PASS: ratio, continuous index, thumb distal targets and touch gating\n";
