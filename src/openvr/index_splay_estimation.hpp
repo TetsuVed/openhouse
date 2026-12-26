@@ -320,6 +320,47 @@ inline BioPose BiomechanicalPoseV3(const ControllerInput& in,const std::array<fl
   return out;
 }
 
+// Experimental corroborated fan correction. Only change the splay target when
+// both edge fingers register and the intervening fingers remain near extension.
+// A real trigger contact/travel, grip or ambiguous signal always retains Biomech4.
+// Confidence must stay positive briefly; isolated noisy samples do not move the fan.
+struct CorroboratedFan {
+  bool previous = false;
+  float age = 0.f;
+  void Reset() { previous = false; age = 0.f; }
+  float Update(const ControllerInput& in, float dt) {
+    if (!std::isfinite(dt) || dt < 0.f || dt > .18f) { Reset(); return 0.f; }
+    if (in.triggerTouch || in.triggerClick || in.gripClick ||
+        SafeUnit(in.trigger) >= .055f || SafeUnit(in.gripForce) >= .10f) {
+      Reset(); return 0.f;
+    }
+    const float i = 255.f*SafeUnit(in.fingerIndex);
+    const float m = 255.f*SafeUnit(in.fingerMiddle);
+    const float r = 255.f*SafeUnit(in.fingerRing);
+    const float p = 255.f*SafeUnit(in.fingerPinky);
+    const float safe = (1.f-Smooth(.01f,.055f,SafeUnit(in.trigger))) *
+                       (1.f-Smooth(.015f,.10f,SafeUnit(in.gripForce)));
+    const float openNeighbors = (1.f-Smooth(12.f,27.f,m))*(1.f-Smooth(3.f,14.f,r));
+    const float pinky = Smooth(16.f,39.f,p)*(1.f-Smooth(106.f,155.f,p));
+    const float confidence = safe*openNeighbors*pinky*Smooth(50.f,82.f,i);
+    if (!(confidence > .10f)) { Reset(); return 0.f; }
+    if (previous) age = std::min(.115f, age+dt);
+    else { previous = true; age = 0.f; }
+    return confidence*Smooth(.075f,.115f,age);
+  }
+  static BioPose Blend(BioPose pose,const std::array<float,4>& curl,float w) {
+    if (!(w>0.f)) return pose;
+    constexpr std::array<float,4> rest={-9.5f,-1.f,2.5f,6.5f};
+    constexpr float rad=kTau/360.f;
+    for (int f=0;f<4;++f) {
+      const float openness=1.f-Smooth(.065f,.83f,SafeUnit(curl[f]));
+      pose.angles[f]=std::lerp(pose.angles[f],rest[f]*rad*openness,w);
+      pose.coupling[f]*=1.f-w;
+    }
+    return pose;
+  }
+};
+
 inline float BinaryIndexCurl(const ControllerInput& in) {
   return in.triggerTouch || in.triggerClick || SafeUnit(in.trigger) > .05f ? 1.f : 0.f;
 }
@@ -361,12 +402,19 @@ class Solver {
       auto splayCurl = hybrid ? OpenhouseCurlTargets(in) : raw;
       if (hybrid && triggerTouchOnly) splayCurl[0] = BinaryIndexCurl(in);
       const float indexReading = hybrid && triggerTouchOnly ? 0.f : -1.f;
-      const auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,splayCurl,precisionClose,indexReading) :
+      auto pose = hybrid ? (closeFan ? BiomechanicalPoseV3(in,splayCurl,precisionClose,indexReading) :
                                            BiomechanicalPoseV2(in,splayCurl,indexReading)) : BiomechanicalPose(in,raw);
+      if (hybrid && closeFan && precisionClose && !triggerTouchOnly) {
+        const float confidence=corroboratedFan_.Update(in,dt);
+        pose=CorroboratedFan::Blend(pose,splayCurl,confidence);
+      } else {
+        corroboratedFan_.Reset();
+      }
       angles=pose.angles;
       s.indexApproach=pose.indexApproach;
       s.neighborTarget=pose.coupling;
     } else {
+      corroboratedFan_.Reset();
       const auto cue = calibrated ? OpenHandFanCue(in) : FanCue{FanRatio(in),0.f};
       s.fanRatio = cue.ratio;
       s.openCueWeight = cue.weight;
@@ -395,6 +443,7 @@ class Solver {
   std::array<Axis,4> curls_{}, splay_{};
   Axis tip_, weight_;
   OpenhouseJointCurl originalCurl_;
+  CorroboratedFan corroboratedFan_;
   static constexpr float kMappingTransition = .15f;
   std::array<float,4> lastRaw_{}, transitionFrom_{};
   float transitionRemaining_ = 0.f;
